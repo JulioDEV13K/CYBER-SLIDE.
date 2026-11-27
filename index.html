@@ -1,0 +1,2820 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CYBER SLIDE</title>
+    <!-- Chargement de Tailwind CSS pour l'interface -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chargement de Three.js pour le moteur 3D -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Chargement de Tone.js pour les effets sonores synthwave -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Police futuriste Orbitron -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #05020a;
+            font-family: 'Orbitron', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Effets de lueur néon pour l'interface */
+        .neon-text-cyan {
+            color: #00f3ff;
+            text-shadow: 0 0 10px rgba(0, 243, 255, 0.8), 0 0 20px rgba(0, 243, 255, 0.5);
+        }
+
+        .neon-text-pink {
+            color: #ff007f;
+            text-shadow: 0 0 10px rgba(255, 0, 127, 0.8), 0 0 20px rgba(255, 0, 127, 0.5);
+        }
+
+        .neon-text-green {
+            color: #00ff66;
+            text-shadow: 0 0 10px rgba(0, 255, 102, 0.8), 0 0 20px rgba(0, 255, 102, 0.5);
+        }
+
+        .neon-text-gold {
+            color: #ffd700;
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.8), 0 0 20px rgba(255, 215, 0, 0.5);
+        }
+
+        .neon-box {
+            background: rgba(10, 5, 25, 0.85);
+            border: 2px solid #00f3ff;
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.3), inset 0 0 15px rgba(0, 243, 255, 0.2);
+            backdrop-filter: blur(8px);
+        }
+
+        .btn-cyber {
+            background: linear-gradient(45deg, #ff007f, #7928ca);
+            border: 2px solid #00f3ff;
+            box-shadow: 0 0 15px rgba(255, 0, 127, 0.6);
+            transition: all 0.2s ease;
+        }
+
+        .btn-cyber:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 25px rgba(0, 243, 255, 0.9);
+        }
+
+        .btn-cyber:active {
+            transform: scale(0.95);
+        }
+
+        /* Animation de flash lors d'un boost */
+        @keyframes speedFlash {
+            0% { box-shadow: inset 0 0 80px rgba(0, 255, 102, 0.8); }
+            100% { box-shadow: inset 0 0 0px rgba(0, 255, 102, 0); }
+        }
+        .flash-speed {
+            animation: speedFlash 0.5s ease-out;
+        }
+
+        @keyframes jumpFlash {
+            0% { box-shadow: inset 0 0 80px rgba(255, 230, 0, 0.8); }
+            100% { box-shadow: inset 0 0 0px rgba(255, 230, 0, 0); }
+        }
+        .flash-jump {
+            animation: jumpFlash 0.5s ease-out;
+        }
+
+        @keyframes glitchFlash {
+            0% { box-shadow: inset 0 0 110px rgba(180, 0, 255, 0.95); background: rgba(180, 0, 255, 0.18); }
+            100% { box-shadow: inset 0 0 0px rgba(180, 0, 255, 0); background: transparent; }
+        }
+        .flash-glitch {
+            animation: glitchFlash 0.65s ease-out;
+        }
+
+        @keyframes rewindFlash {
+            0% { box-shadow: inset 0 0 130px rgba(255, 0, 0, 0.9); background: rgba(255, 0, 0, 0.2); }
+            100% { box-shadow: inset 0 0 0px rgba(255, 0, 0, 0); background: transparent; }
+        }
+        .flash-rewind {
+            animation: rewindFlash 0.7s ease-out;
+        }
+    </style>
+</head>
+<body class="relative">
+
+    <!-- Conteneur pour les effets visuels d'écran (flashs de boost) -->
+    <div id="screen-fx" class="pointer-events-none fixed inset-0 z-10"></div>
+
+    <!-- Bannière d'annonce globale Admin en haut de l'écran -->
+    <div id="global-broadcast-banner" class="hidden fixed top-0 left-0 w-full z-50 bg-gradient-to-r from-red-600 via-pink-600 to-purple-700 text-white py-2 px-4 text-center font-black text-xs md:text-sm tracking-wider shadow-lg border-b-2 border-yellow-400">
+        📢 <span id="global-broadcast-text"></span>
+    </div>
+
+    <!-- Notification de réception de pièces (Give Admin) -->
+    <div id="gift-toast" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-black/90 border-2 border-yellow-400 rounded-full px-5 py-2 text-xs md:text-sm font-black neon-text-gold shadow-xl">
+        🎁 <span id="gift-toast-text"></span>
+    </div>
+
+    <!-- Écran de Bannissement IP Temporaire -->
+    <div id="ban-screen" class="hidden fixed inset-0 flex items-center justify-center z-[100] p-4 bg-black/95">
+        <div class="neon-box rounded-2xl p-6 md:p-8 max-w-md w-full text-center" style="border-color: #ff0033; box-shadow: 0 0 40px rgba(255, 0, 51, 0.6);">
+            <div class="text-5xl mb-3">🚫</div>
+            <h2 class="text-2xl md:text-3xl font-black text-red-500 tracking-wider mb-2">ACCÈS SUSPENDU (BAN IP)</h2>
+            <p class="text-xs md:text-sm text-gray-300 mb-4">Ton adresse IP / appareil a été temporairement banni par l'administrateur <span class="text-red-400 font-bold">Julio_DEV</span>.</p>
+            <div class="bg-black/80 border border-red-500/50 rounded-xl p-3 mb-4 text-left text-xs space-y-1">
+                <div><span class="text-gray-400">IP détectée :</span> <span id="ban-ip-display" class="text-cyan-300 font-mono">...</span></div>
+                <div><span class="text-gray-400">Raison :</span> <span id="ban-reason-display" class="text-white font-bold">Non-respect des règles</span></div>
+                <div><span class="text-gray-400">Temps restant :</span> <span id="ban-timer-display" class="text-yellow-400 font-black">00:00</span></div>
+            </div>
+            <p class="text-[11px] text-gray-500">Le jeu se débloquera automatiquement à la fin du compte à rebours.</p>
+        </div>
+    </div>
+
+    <!-- Canvas 3D -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- HUD (Interface en jeu) -->
+    <div id="hud" class="hidden fixed top-0 left-0 w-full p-4 md:p-6 flex justify-between items-start z-20 pointer-events-none">
+        <div>
+            <div class="text-xs md:text-sm text-cyan-300 tracking-widest">DISTANCE</div>
+            <div id="score-display" class="text-3xl md:text-5xl font-black neon-text-cyan">0</div>
+            <div class="mt-1 flex items-center gap-1.5 text-sm md:text-lg font-bold neon-text-gold">
+                <span>🪙</span> <span id="hud-coins-display">0</span>
+            </div>
+        </div>
+        
+        <!-- Indicateur de boost actif -->
+        <div id="boost-indicator" class="hidden text-center">
+            <div id="boost-text" class="text-xl md:text-3xl font-black tracking-wider animate-pulse">TURBO x2!</div>
+        </div>
+
+        <div class="text-right">
+            <div class="text-xs md:text-sm text-pink-400 tracking-widest">VITESSE</div>
+            <div class="text-xl md:text-3xl font-bold neon-text-pink"><span id="speed-display">100</span> <span class="text-sm">KM/H</span></div>
+        </div>
+    </div>
+
+    <!-- Contrôles tactiles invisibles/discrets pour mobile -->
+    <div id="touch-controls" class="hidden fixed bottom-4 left-0 w-full px-6 flex justify-between items-center z-20 md:hidden pointer-events-none">
+        <div class="w-16 h-16 rounded-full border-2 border-cyan-400/40 bg-cyan-900/20 flex items-center justify-center text-cyan-300 text-2xl">◀</div>
+        <div class="text-xs text-cyan-300/60 tracking-widest">GLISSE OU APPUIE</div>
+        <div class="w-16 h-16 rounded-full border-2 border-cyan-400/40 bg-cyan-900/20 flex items-center justify-center text-cyan-300 text-2xl">▶</div>
+    </div>
+
+    <!-- Écran d'accueil / Menu Principal -->
+    <div id="start-screen" class="fixed inset-0 flex items-center justify-center z-30 p-4 bg-black/60 overflow-y-auto">
+        <div class="neon-box rounded-2xl p-5 md:p-8 max-w-lg w-full text-center my-auto">
+            <div class="flex justify-between items-center mb-1">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-cyan-400 tracking-widest">CYBER SLIDE</span>
+                    <span id="dev-badge" class="hidden text-[10px] px-2 py-0.5 rounded bg-red-600 text-white font-bold tracking-wider">⚡ Julio_DEV</span>
+                </div>
+                <div class="bg-black/70 border border-yellow-400/60 rounded-full px-3 py-1 text-xs md:text-sm font-bold neon-text-gold">
+                    🪙 <span class="total-coins-display">0</span>
+                </div>
+            </div>
+            <h1 class="text-3xl md:text-5xl font-black mb-1 tracking-wider neon-text-cyan">CYBER SLIDE</h1>
+            <h2 class="text-lg md:text-xl font-bold mb-4 neon-text-pink tracking-widest">3D RUNNER</h2>
+            
+            <!-- Formulaire Pseudo & Pays -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4 text-left">
+                <div>
+                    <label for="player-name" class="block text-xs text-cyan-300 mb-1 tracking-wider">TON PSEUDO</label>
+                    <input type="text" id="player-name" maxlength="14" placeholder="Ex: CyberRider" class="w-full bg-black/70 border border-cyan-500/60 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-pink-500">
+                </div>
+                <div>
+                    <label for="player-country" class="block text-xs text-cyan-300 mb-1 tracking-wider">TON PAYS</label>
+                    <select id="player-country" class="w-full bg-black/70 border border-cyan-500/60 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-pink-500">
+                        <option value="🇫🇷|France">🇫🇷 France</option>
+                        <option value="🇧🇪|Belgique">🇧🇪 Belgique</option>
+                        <option value="🇨🇭|Suisse">🇨🇭 Suisse</option>
+                        <option value="🇨🇦|Canada">🇨🇦 Canada</option>
+                        <option value="🇲🇦|Maroc">🇲🇦 Maroc</option>
+                        <option value="🇩🇿|Algérie">🇩🇿 Algérie</option>
+                        <option value="🇹🇳|Tunisie">🇹🇳 Tunisie</option>
+                        <option value="🇺🇸|USA">🇺🇸 USA</option>
+                        <option value="🇯🇵|Japon">🇯🇵 Japon</option>
+                        <option value="🇧🇷|Brésil">🇧🇷 Brésil</option>
+                        <option value="🇪🇸|Espagne">🇪🇸 Espagne</option>
+                        <option value="🇩🇪|Allemagne">🇩🇪 Allemagne</option>
+                        <option value="🇬🇧|Royaume-Uni">🇬🇧 Royaume-Uni</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="space-y-2 text-left bg-black/50 p-3 md:p-4 rounded-xl border border-purple-500/40 mb-5 text-xs md:text-sm text-gray-200">
+                <p><span class="text-cyan-400 font-bold">🚀 CONTRÔLES :</span> Flèches <kbd class="bg-gray-800 px-1.5 py-0.5 rounded border border-gray-600">◀</kbd> <kbd class="bg-gray-800 px-1.5 py-0.5 rounded border border-gray-600">▶</kbd> ou <kbd class="bg-gray-800 px-1.5 py-0.5 rounded border border-gray-600">Q</kbd> <kbd class="bg-gray-800 px-1.5 py-0.5 rounded border border-gray-600">D</kbd> (Tactile sur mobile).</p>
+                <p><span class="text-yellow-300 font-bold">🪙 PIÈCES CYBER :</span> Ramasse les pièces sur la piste pour acheter des améliorations dans le Shop !</p>
+                <p><span class="text-yellow-400 font-bold">🟨 BOOST DE JUMP :</span> Prends les tremplins jaunes pour bondir par-dessus les dangers.</p>
+                <p><span class="text-green-400 font-bold">🟩 BOOST DE VITESSE :</span> Active le bouclier Phase : traverse et pulvérise les murs !</p>
+                <p><span class="text-purple-400 font-bold">👾 MALUS VIRUS :</span> Très rare ! Évite les cubes violets glitchés ou ton score retombe à 25 !</p>
+            </div>
+
+            <!-- Indicateur des bonus actifs pour la prochaine partie -->
+            <div id="active-perks-start" class="hidden flex flex-wrap justify-center gap-2 mb-4 text-xs font-bold"></div>
+
+            <div class="flex gap-2">
+                <button id="open-shop-start-btn" class="w-1/4 py-3.5 rounded-xl bg-yellow-500/20 border-2 border-yellow-400 neon-text-gold font-black text-xs md:text-sm tracking-wider hover:bg-yellow-500/30 transition cursor-pointer">
+                    🛒 BONUS
+                </button>
+                <button id="open-skins-start-btn" class="w-1/4 py-3.5 rounded-xl bg-purple-500/20 border-2 border-purple-400 text-purple-300 font-black text-xs md:text-sm tracking-wider hover:bg-purple-500/30 transition cursor-pointer">
+                    🎨 SKINS
+                </button>
+                <button id="start-btn" class="btn-cyber w-2/4 py-3.5 rounded-xl text-white font-black text-base md:text-lg tracking-widest cursor-pointer">
+                    DÉCOLLAGE 👊
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Écran de Game Over avec Classement Mondial -->
+    <div id="gameover-screen" class="hidden fixed inset-0 flex items-center justify-center z-30 p-4 bg-black/75 overflow-y-auto">
+        <div class="neon-box rounded-2xl p-5 md:p-8 max-w-md w-full text-center border-pink-500 my-auto" style="border-color: #ff007f; box-shadow: 0 0 30px rgba(255,0,127,0.4);">
+            <div class="flex justify-between items-center mb-1">
+                <span id="pilot-banner" class="text-cyan-300 font-bold text-xs md:text-sm">🇫🇷 Pilote</span>
+                <div class="bg-black/70 border border-yellow-400/60 rounded-full px-3 py-1 text-xs md:text-sm font-bold neon-text-gold">
+                    🪙 <span class="total-coins-display">0</span>
+                </div>
+            </div>
+            <h2 class="text-3xl md:text-4xl font-black mb-3 neon-text-pink">CRASH !</h2>
+            
+            <div class="grid grid-cols-3 gap-2 mb-4">
+                <div class="bg-black/60 p-2.5 rounded-xl border border-cyan-500/30">
+                    <div class="text-[10px] md:text-xs text-cyan-300 mb-1">SCORE</div>
+                    <div id="final-score" class="text-xl md:text-2xl font-black neon-text-cyan">0</div>
+                </div>
+                <div class="bg-black/60 p-2.5 rounded-xl border border-pink-500/30">
+                    <div class="text-[10px] md:text-xs text-pink-300 mb-1">RECORD</div>
+                    <div id="best-score" class="text-xl md:text-2xl font-black neon-text-pink">0</div>
+                </div>
+                <div class="bg-black/60 p-2.5 rounded-xl border border-yellow-500/30">
+                    <div class="text-[10px] md:text-xs text-yellow-300 mb-1">GAGNÉES</div>
+                    <div class="text-xl md:text-2xl font-black neon-text-gold">+<span id="run-coins-earned">0</span></div>
+                </div>
+            </div>
+
+            <!-- Tableau des scores (Leaderboard) -->
+            <div class="bg-black/60 rounded-xl border border-cyan-500/40 p-3 mb-4 text-left">
+                <div class="text-xs font-bold text-cyan-300 tracking-widest mb-2 flex justify-between items-center">
+                    <span>🏆 CLASSEMENT MONDIAL</span>
+                    <span class="text-[10px] text-green-400 animate-pulse">● EN LIGNE</span>
+                </div>
+                <div id="leaderboard-list" class="space-y-1.5 max-h-36 overflow-y-auto pr-1 text-xs md:text-sm">
+                    <div class="text-gray-400 text-center py-2">Chargement des scores...</div>
+                </div>
+            </div>
+
+            <div id="active-perks-gameover" class="hidden flex flex-wrap justify-center gap-2 mb-3 text-xs font-bold"></div>
+
+            <div class="grid grid-cols-4 gap-1.5">
+                <button id="change-profile-btn" class="py-3 rounded-xl bg-gray-900 border border-cyan-400/60 text-cyan-300 font-bold text-[10px] md:text-xs tracking-wider hover:bg-gray-800 transition cursor-pointer">
+                    PROFIL ⚙️
+                </button>
+                <button id="open-shop-gameover-btn" class="py-3 rounded-xl bg-yellow-500/20 border border-yellow-400 neon-text-gold font-bold text-[10px] md:text-xs tracking-wider hover:bg-yellow-500/30 transition cursor-pointer">
+                    BONUS 🛒
+                </button>
+                <button id="open-skins-gameover-btn" class="py-3 rounded-xl bg-purple-500/20 border border-purple-400 text-purple-300 font-bold text-[10px] md:text-xs tracking-wider hover:bg-purple-500/30 transition cursor-pointer">
+                    SKINS 🎨
+                </button>
+                <button id="restart-btn" class="btn-cyber py-3 rounded-xl text-white font-black text-xs md:text-sm tracking-wider cursor-pointer">
+                    REJOUER 🔄
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Boutique Cyber (Bonus) -->
+    <div id="shop-modal" class="hidden fixed inset-0 flex items-center justify-center z-40 p-4 bg-black/85 overflow-y-auto">
+        <div class="neon-box rounded-2xl p-5 md:p-7 max-w-md w-full text-center my-auto" style="border-color: #ffd700; box-shadow: 0 0 30px rgba(255, 215, 0, 0.35);">
+            <div class="flex justify-between items-center mb-3">
+                <h2 class="text-2xl md:text-3xl font-black neon-text-gold tracking-wider">🛒 CYBER SHOP</h2>
+                <div class="bg-black/80 border border-yellow-400 rounded-full px-3.5 py-1 text-sm md:text-base font-black neon-text-gold">
+                    🪙 <span class="total-coins-display">0</span>
+                </div>
+            </div>
+            <p class="text-xs text-gray-300 mb-4">Équipe ton vaisseau avant le décollage (valable pour la prochaine partie) :</p>
+
+            <div id="shop-feedback" class="hidden mb-3 text-xs font-bold py-1.5 px-3 rounded-lg bg-pink-500/20 border border-pink-500 text-pink-300"></div>
+
+            <div class="space-y-3 mb-5 text-left">
+                <!-- Item 1 : Départ Score 1000 -->
+                <div class="bg-black/70 border border-cyan-500/40 rounded-xl p-3 flex items-center justify-between gap-3">
+                    <div>
+                        <div class="font-bold text-cyan-300 text-sm md:text-base">⚡ Départ Score 1000</div>
+                        <div class="text-xs text-gray-400">Commence directement ta course avec 1000 points d'avance !</div>
+                    </div>
+                    <button id="buy-headstart-btn" class="shrink-0 px-3 py-2 rounded-lg bg-yellow-500/20 border border-yellow-400 neon-text-gold font-black text-xs md:text-sm hover:bg-yellow-500/30 transition cursor-pointer">
+                        150 🪙
+                    </button>
+                </div>
+
+                <!-- Item 2 : Bouclier Phase au départ -->
+                <div class="bg-black/70 border border-green-500/40 rounded-xl p-3 flex items-center justify-between gap-3">
+                    <div>
+                        <div class="font-bold text-green-400 text-sm md:text-base">🛡️ Phase Turbo Départ</div>
+                        <div class="text-xs text-gray-400">Démarre avec 6 secondes de bouclier Phase pour traverser les murs !</div>
+                    </div>
+                    <button id="buy-shield-btn" class="shrink-0 px-3 py-2 rounded-lg bg-yellow-500/20 border border-yellow-400 neon-text-gold font-black text-xs md:text-sm hover:bg-yellow-500/30 transition cursor-pointer">
+                        250 🪙
+                    </button>
+                </div>
+
+                <!-- Item 3 : Aimant à Pièces -->
+                <div class="bg-black/70 border border-yellow-500/40 rounded-xl p-3 flex items-center justify-between gap-3">
+                    <div>
+                        <div class="font-bold text-yellow-300 text-sm md:text-base">🧲 Aimant à Pièces</div>
+                        <div class="text-xs text-gray-400">Attire automatiquement toutes les pièces proches pendant toute la partie !</div>
+                    </div>
+                    <button id="buy-magnet-btn" class="shrink-0 px-3 py-2 rounded-lg bg-yellow-500/20 border border-yellow-400 neon-text-gold font-black text-xs md:text-sm hover:bg-yellow-500/30 transition cursor-pointer">
+                        300 🪙
+                    </button>
+                </div>
+            </div>
+
+            <button id="close-shop-btn" class="btn-cyber w-full py-3 rounded-xl text-white font-black text-base tracking-widest cursor-pointer">
+                FERMER LE SHOP ✔
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal Hangar à Skins (2ème Shop) -->
+    <div id="skins-modal" class="hidden fixed inset-0 flex items-center justify-center z-40 p-4 bg-black/85 overflow-y-auto">
+        <div class="neon-box rounded-2xl p-5 md:p-7 max-w-md w-full text-center my-auto" style="border-color: #d946ef; box-shadow: 0 0 30px rgba(217, 70, 239, 0.4);">
+            <div class="flex justify-between items-center mb-3">
+                <h2 class="text-2xl md:text-3xl font-black text-purple-300 tracking-wider" style="text-shadow: 0 0 12px rgba(217,70,239,0.8);">🎨 HANGAR SKINS</h2>
+                <div class="bg-black/80 border border-yellow-400 rounded-full px-3.5 py-1 text-sm md:text-base font-black neon-text-gold">
+                    🪙 <span class="total-coins-display">0</span>
+                </div>
+            </div>
+            <p class="text-xs text-gray-300 mb-4">Débloque des apparences permanentes pour ton vaisseau :</p>
+
+            <div id="skins-feedback" class="hidden mb-3 text-xs font-bold py-1.5 px-3 rounded-lg bg-pink-500/20 border border-pink-500 text-pink-300"></div>
+
+            <div id="skins-list" class="space-y-2.5 mb-5 text-left max-h-72 overflow-y-auto pr-1">
+                <!-- Généré dynamiquement en JS -->
+            </div>
+
+            <button id="close-skins-btn" class="btn-cyber w-full py-3 rounded-xl text-white font-black text-base tracking-widest cursor-pointer">
+                VALIDER LE VAISSEAU ✔
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal Connexion & Panneau Julio_DEV -->
+    <div id="admin-modal" class="hidden fixed inset-0 flex items-center justify-center z-50 p-4 bg-black/90 overflow-y-auto">
+        <div class="neon-box rounded-2xl p-5 md:p-6 max-w-lg w-full text-center my-auto max-h-[90vh] overflow-y-auto" style="border-color: #ff2a55; box-shadow: 0 0 35px rgba(255, 42, 85, 0.5);">
+            <h2 class="text-2xl md:text-3xl font-black text-red-400 tracking-wider mb-2" style="text-shadow: 0 0 12px rgba(255,42,85,0.8);">⚡ Julio_DEV PANEL</h2>
+            
+            <!-- Écran de mot de passe -->
+            <div id="admin-login-box">
+                <p class="text-xs text-gray-300 mb-4">Accès développeur restreint. Entre ton mot de passe secret :</p>
+                <input type="password" id="admin-password-input" placeholder="Mot de passe..." class="w-full bg-black/80 border border-red-500/60 rounded-xl px-4 py-2.5 text-white text-center mb-3 focus:outline-none focus:border-red-400">
+                <div id="admin-login-error" class="hidden text-xs text-red-400 font-bold mb-3">❌ Mot de passe incorrect !</div>
+                <div class="flex gap-2">
+                    <button id="cancel-admin-btn" class="w-1/2 py-2.5 rounded-xl bg-gray-800 text-gray-300 font-bold text-sm hover:bg-gray-700 transition cursor-pointer">ANNULER</button>
+                    <button id="submit-admin-btn" class="w-1/2 py-2.5 rounded-xl bg-red-600 text-white font-black text-sm hover:bg-red-500 transition cursor-pointer">CONNEXION 🔓</button>
+                </div>
+            </div>
+
+            <!-- Panneau de contrôle Julio_DEV (une fois connecté) -->
+            <div id="admin-panel-box" class="hidden text-left space-y-3">
+                <div class="bg-red-500/15 border border-red-500/40 rounded-lg p-2 text-center text-xs text-red-300 font-bold">
+                    ✅ SESSION Julio_DEV ACTIVÉE
+                </div>
+
+                <!-- 1. Annonce Globale en haut de l'écran -->
+                <div class="bg-black/70 border border-yellow-500/40 rounded-xl p-3 space-y-2">
+                    <div class="font-bold text-yellow-300 text-xs tracking-wider">📢 MESSAGE GLOBAL (TOUT LE MONDE LE VOIT)</div>
+                    <div class="flex gap-1.5">
+                        <input type="text" id="admin-broadcast-input" placeholder="Écris ton message global..." class="w-full bg-black/80 border border-yellow-500/50 rounded-lg px-3 py-1.5 text-white text-xs focus:outline-none">
+                        <button id="admin-send-broadcast-btn" class="shrink-0 px-3 py-1.5 rounded-lg bg-yellow-500 text-black font-black text-xs hover:bg-yellow-400 transition cursor-pointer">
+                            ENVOYER
+                        </button>
+                        <button id="admin-clear-broadcast-btn" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-gray-800 border border-gray-600 text-gray-300 font-bold text-xs hover:bg-gray-700 transition cursor-pointer" title="Effacer le message">
+                            ✖
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2. Give des pièces à un joueur -->
+                <div class="bg-black/70 border border-green-500/40 rounded-xl p-3 space-y-2">
+                    <div class="font-bold text-green-400 text-xs tracking-wider">💸 GIVE DES PIÈCES À UN JOUEUR</div>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <input type="text" id="admin-give-target" placeholder="Pseudo du joueur" class="col-span-1 bg-black/80 border border-green-500/50 rounded-lg px-2.5 py-1.5 text-white text-xs focus:outline-none">
+                        <input type="number" id="admin-give-amount" placeholder="Pièces (ex: 500)" class="col-span-1 bg-black/80 border border-green-500/50 rounded-lg px-2.5 py-1.5 text-white text-xs focus:outline-none">
+                        <button id="admin-give-coins-btn" class="col-span-1 py-1.5 rounded-lg bg-green-600 text-white font-black text-xs hover:bg-green-500 transition cursor-pointer">
+                            DONNER 🪙
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 3. Pouvoirs rapides & Shops Gratuits -->
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="admin-freeshop-btn" class="p-2.5 rounded-xl bg-gray-800 border border-yellow-400/60 text-yellow-300 font-bold text-xs hover:bg-yellow-500/20 transition cursor-pointer">
+                        🛒 SHOPS GRATUITS : OFF
+                    </button>
+                    <button id="admin-godmode-btn" class="p-2.5 rounded-xl bg-gray-800 border border-cyan-400/60 text-cyan-300 font-bold text-xs hover:bg-cyan-500/20 transition cursor-pointer">
+                        🛡️ MODE DIEU : OFF
+                    </button>
+                    <button id="admin-add-coins-btn" class="p-2.5 rounded-xl bg-yellow-500/20 border border-yellow-400 neon-text-gold font-bold text-xs hover:bg-yellow-500/30 transition cursor-pointer">
+                        🪙 +1000 POUR MOI
+                    </button>
+                    <button id="admin-unlock-skins-btn" class="p-2.5 rounded-xl bg-purple-500/20 border border-purple-400 text-purple-300 font-bold text-xs hover:bg-purple-500/30 transition cursor-pointer">
+                        🎨 TOUS LES SKINS
+                    </button>
+                </div>
+
+                <!-- 4. Déplacer les rangs du classement -->
+                <div class="bg-black/70 border border-cyan-500/40 rounded-xl p-3 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold text-cyan-300 text-xs tracking-wider">🏆 DÉPLACER LES RANGS DU CLASSEMENT</span>
+                        <button id="admin-reset-ranks-btn" class="text-[10px] px-2 py-0.5 rounded bg-gray-800 border border-gray-600 text-gray-300 hover:bg-gray-700 cursor-pointer">
+                            Auto (Score)
+                        </button>
+                    </div>
+                    <div id="admin-rank-manager-list" class="space-y-1.5 max-h-36 overflow-y-auto pr-1 text-xs">
+                        <div class="text-gray-400 text-center py-2">Aucun joueur dans le classement</div>
+                    </div>
+                </div>
+
+                <!-- 5. Bannissement IP Temporaire -->
+                <div class="bg-black/70 border border-red-500/50 rounded-xl p-3 space-y-2">
+                    <div class="font-bold text-red-400 text-xs tracking-wider">🔨 BAN IP TEMPORAIRE (PAR PSEUDO OU IP)</div>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <input type="text" id="admin-ban-target" placeholder="Pseudo ou IP" class="col-span-1 bg-black/80 border border-red-500/50 rounded-lg px-2.5 py-1.5 text-white text-xs focus:outline-none">
+                        <select id="admin-ban-duration" class="col-span-1 bg-black/80 border border-red-500/50 rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none">
+                            <option value="1">1 minute</option>
+                            <option value="5" selected>5 minutes</option>
+                            <option value="15">15 minutes</option>
+                            <option value="60">1 heure</option>
+                            <option value="1440">24 heures</option>
+                        </select>
+                        <button id="admin-ban-btn" class="col-span-1 py-1.5 rounded-lg bg-red-600 text-white font-black text-xs hover:bg-red-500 transition cursor-pointer">
+                            BAN IP 🚫
+                        </button>
+                    </div>
+                    <input type="text" id="admin-ban-reason" placeholder="Raison du ban (ex: Anti-jeu)" class="w-full bg-black/80 border border-red-500/40 rounded-lg px-2.5 py-1 text-white text-xs focus:outline-none">
+                    <div id="admin-active-bans-list" class="space-y-1 max-h-24 overflow-y-auto text-[11px]"></div>
+                </div>
+
+                <div class="bg-black/70 border border-pink-500/40 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                    <input type="number" id="admin-custom-score" placeholder="Mon record (ex: 9999)" class="w-full bg-black/80 border border-pink-500/50 rounded-lg px-3 py-1.5 text-white text-xs focus:outline-none">
+                    <button id="admin-set-score-btn" class="shrink-0 px-3 py-1.5 rounded-lg bg-pink-600 text-white font-bold text-xs hover:bg-pink-500 transition cursor-pointer">
+                        MON RECORD 🏆
+                    </button>
+                </div>
+
+                <div id="admin-action-toast" class="hidden text-center text-xs font-bold text-green-400 py-1"></div>
+
+                <button id="close-admin-panel-btn" class="btn-cyber w-full py-2.5 rounded-xl text-white font-black text-sm tracking-widest cursor-pointer">
+                    RETOUR AU JEU ✔
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        // 1. INITIALISATION FIREBASE, CLASSEMENT & OUTILS ADMIN
+        // ==========================================
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'cyber-slide-default';
+        let leaderboardData = [];
+        let lastBroadcastTimestamp = 0;
+        let broadcastHideTimeout = null;
+
+        // Identification IP / Empreinte réseau unique du joueur pour le Ban IP
+        let clientIpAddress = localStorage.getItem('cyberSlideCachedIp') || '';
+        let clientFingerprint = localStorage.getItem('cyberSlideDeviceFp');
+        if (!clientFingerprint) {
+            clientFingerprint = 'FP-' + Math.random().toString(36).substring(2, 10).toUpperCase();
+            localStorage.setItem('cyberSlideDeviceFp', clientFingerprint);
+        }
+        let activeBansList = [];
+        let banCountdownInterval = null;
+
+        async function detectClientIp() {
+            try {
+                const res = await fetch('https://api.ipify.org?format=json');
+                const data = await res.json();
+                if (data && data.ip) {
+                    clientIpAddress = data.ip;
+                    localStorage.setItem('cyberSlideCachedIp', clientIpAddress);
+                }
+            } catch (e) {
+                if (!clientIpAddress) {
+                    clientIpAddress = '192.168.' + (clientFingerprint.charCodeAt(3) % 255) + '.' + (clientFingerprint.charCodeAt(4) % 255);
+                    localStorage.setItem('cyberSlideCachedIp', clientIpAddress);
+                }
+            }
+            checkIfBanned();
+        }
+        detectClientIp();
+
+        function checkIfBanned() {
+            if (isAdminLoggedIn) {
+                document.getElementById('ban-screen').classList.add('hidden');
+                return false;
+            }
+            const now = Date.now();
+            const myNameLower = (playerProfile.name || '').trim().toLowerCase();
+            const myBan = activeBansList.find(b =>
+                b.expiresAt > now && (
+                    (b.ip && clientIpAddress && b.ip === clientIpAddress) ||
+                    (b.fingerprint && b.fingerprint === clientFingerprint) ||
+                    (b.targetName && b.targetName.toLowerCase() === myNameLower)
+                )
+            );
+
+            const banScreen = document.getElementById('ban-screen');
+            if (myBan) {
+                if (gameState === 'PLAYING') gameState = 'START';
+                banScreen.classList.remove('hidden');
+                document.getElementById('ban-ip-display').innerText = myBan.ip || clientIpAddress || clientFingerprint;
+                document.getElementById('ban-reason-display').innerText = myBan.reason || 'Bannissement temporaire';
+
+                clearInterval(banCountdownInterval);
+                const updateTimer = () => {
+                    const remaining = myBan.expiresAt - Date.now();
+                    if (remaining <= 0) {
+                        clearInterval(banCountdownInterval);
+                        banScreen.classList.add('hidden');
+                        return;
+                    }
+                    const mins = Math.floor(remaining / 60000);
+                    const secs = Math.floor((remaining % 60000) / 1000);
+                    document.getElementById('ban-timer-display').innerText = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+                };
+                updateTimer();
+                banCountdownInterval = setInterval(updateTimer, 1000);
+                return true;
+            } else {
+                banScreen.classList.add('hidden');
+                clearInterval(banCountdownInterval);
+                return false;
+            }
+        }
+        setInterval(checkIfBanned, 2000);
+
+        function showBroadcastBanner(msg, timestamp = Date.now()) {
+            const banner = document.getElementById('global-broadcast-banner');
+            const textEl = document.getElementById('global-broadcast-text');
+            clearTimeout(broadcastHideTimeout);
+            if (msg && msg.trim().length > 0) {
+                lastBroadcastTimestamp = timestamp;
+                textEl.innerText = msg.trim();
+                banner.classList.remove('hidden');
+                broadcastHideTimeout = setTimeout(() => {
+                    banner.classList.add('hidden');
+                }, 3000);
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        function showGiftNotification(msg) {
+            const toast = document.getElementById('gift-toast');
+            document.getElementById('gift-toast-text').innerText = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3500);
+        }
+
+        function sortLeaderboardEntries(list) {
+            return [...list].sort((a, b) => {
+                const rankA = typeof a.customRank === 'number' ? a.customRank : 999999;
+                const rankB = typeof b.customRank === 'number' ? b.customRank : 999999;
+                if (rankA !== rankB) return rankA - rankB;
+                return (b.score || 0) - (a.score || 0);
+            });
+        }
+
+        // Configuration Cloud personnalisée pour déploiement externe (ex: Netlify)
+        const NETLIFY_CLOUD_CONFIG = null;
+
+        function getActiveCloudConfig() {
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                return JSON.parse(__firebase_config);
+            }
+            if (NETLIFY_CLOUD_CONFIG && NETLIFY_CLOUD_CONFIG.apiKey) {
+                return NETLIFY_CLOUD_CONFIG;
+            }
+            return null;
+        }
+
+        async function initFirebase() {
+            try {
+                const activeConfig = getActiveCloudConfig();
+                if (activeConfig) {
+                    const app = initializeApp(activeConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                    currentUser = auth.currentUser;
+
+                    if (currentUser) {
+                        const lbCol = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+                        onSnapshot(lbCol, (snapshot) => {
+                            const entries = [];
+                            snapshot.forEach((docSnap) => {
+                                entries.push({ id: docSnap.id, ...docSnap.data() });
+                            });
+                            leaderboardData = sortLeaderboardEntries(entries);
+                            renderLeaderboard();
+                            renderAdminRankManager();
+                        }, (err) => {
+                            console.warn("Erreur lecture classement:", err);
+                        });
+
+                        const broadcastDoc = doc(db, 'artifacts', appId, 'public', 'data', 'admin_settings', 'broadcast');
+                        onSnapshot(broadcastDoc, (docSnap) => {
+                            if (docSnap.exists()) {
+                                const data = docSnap.data();
+                                if (data.updatedAt && data.updatedAt !== lastBroadcastTimestamp) {
+                                    showBroadcastBanner(data.message || '', data.updatedAt);
+                                }
+                            } else {
+                                showBroadcastBanner('');
+                            }
+                        }, (err) => {
+                            console.warn("Erreur lecture annonce globale:", err);
+                        });
+
+                        const giftsCol = collection(db, 'artifacts', appId, 'public', 'data', 'coin_gifts');
+                        onSnapshot(giftsCol, (snapshot) => {
+                            snapshot.forEach(async (docSnap) => {
+                                const gift = docSnap.data();
+                                const targetLower = (gift.targetName || '').trim().toLowerCase();
+                                const myNameLower = (playerProfile.name || '').trim().toLowerCase();
+                                if (targetLower && targetLower === myNameLower && gift.amount > 0) {
+                                    totalCoins += Number(gift.amount);
+                                    localStorage.setItem('cyberSlideCoins', totalCoins);
+                                    updateCoinDisplays();
+                                    playSound('buy');
+                                    showGiftNotification(`Julio_DEV t'a offert +${gift.amount} pièces 🪙 !`);
+                                    try {
+                                        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'coin_gifts', docSnap.id));
+                                    } catch (e) {}
+                                }
+                            });
+                        }, (err) => {
+                            console.warn("Erreur lecture dons de pièces:", err);
+                        });
+
+                        const bansCol = collection(db, 'artifacts', appId, 'public', 'data', 'ip_bans');
+                        onSnapshot(bansCol, (snapshot) => {
+                            const bans = [];
+                            snapshot.forEach((docSnap) => {
+                                bans.push({ id: docSnap.id, ...docSnap.data() });
+                            });
+                            activeBansList = bans;
+                            checkIfBanned();
+                            renderActiveBansList();
+                        }, (err) => {
+                            console.warn("Erreur lecture bans:", err);
+                        });
+
+                        // Enregistre immédiatement le profil du joueur en ligne dès son arrivée
+                        if (playerProfile.name) {
+                            savePlayerScore(bestScore);
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn("Mode hors-ligne pour le classement:", e);
+            }
+
+            const localBans = JSON.parse(localStorage.getItem('cyberSlideLocalBans') || '[]');
+            if (localBans.length > 0 && !db) {
+                activeBansList = localBans;
+                checkIfBanned();
+                renderActiveBansList();
+            }
+
+            const localMsg = localStorage.getItem('cyberSlideGlobalBroadcast');
+            if (localMsg && !db) showBroadcastBanner(localMsg);
+        }
+
+        async function savePlayerScore(newBest) {
+            // Sauvegarde locale de secours
+            let localBoard = JSON.parse(localStorage.getItem('cyberSlideLocalBoard') || '[]');
+            const existingIdx = localBoard.findIndex(item => item.name === playerProfile.name);
+            if (existingIdx >= 0) {
+                if (newBest > localBoard[existingIdx].score) {
+                    localBoard[existingIdx].score = newBest;
+                    localBoard[existingIdx].flag = playerProfile.flag;
+                }
+            } else {
+                localBoard.push({ id: 'local-' + playerProfile.name, name: playerProfile.name, flag: playerProfile.flag, score: newBest });
+            }
+            localBoard = sortLeaderboardEntries(localBoard);
+            localStorage.setItem('cyberSlideLocalBoard', JSON.stringify(localBoard.slice(0, 15)));
+
+            // Sauvegarde Cloud Firestore si disponible
+            if (db && currentUser) {
+                try {
+                    const userDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', currentUser.uid);
+                    await setDoc(userDocRef, {
+                        name: playerProfile.name,
+                        flag: playerProfile.flag,
+                        country: playerProfile.country,
+                        score: newBest,
+                        ip: clientIpAddress,
+                        fingerprint: clientFingerprint,
+                        updatedAt: Date.now()
+                    }, { merge: true });
+                } catch (e) {
+                    console.warn("Erreur sauvegarde score en ligne:", e);
+                }
+            }
+        }
+
+        function getActiveLeaderboardList() {
+            const rawList = leaderboardData.length > 0
+                ? leaderboardData
+                : JSON.parse(localStorage.getItem('cyberSlideLocalBoard') || '[]');
+            return sortLeaderboardEntries(rawList);
+        }
+
+        function formatCompactScore(num) {
+            const val = Math.floor(Number(num) || 0);
+            if (val >= 1000000) {
+                return (val / 1000000).toFixed(val % 1000000 === 0 ? 0 : 1).replace(/\.0$/, '') + 'M';
+            }
+            if (val >= 1000) {
+                return (val / 1000).toFixed(val % 1000 === 0 ? 0 : 1).replace(/\.0$/, '') + 'K';
+            }
+            return val.toString();
+        }
+
+        function renderLeaderboard() {
+            const listEl = document.getElementById('leaderboard-list');
+            if (!listEl) return;
+
+            const dataToDisplay = getActiveLeaderboardList().slice(0, 10);
+
+            if (dataToDisplay.length === 0) {
+                listEl.innerHTML = `<div class="text-gray-400 text-center py-2">Aucun score enregistré. Sois le 1er !</div>`;
+                return;
+            }
+
+            listEl.innerHTML = dataToDisplay.map((entry, idx) => {
+                const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+                const isMe = entry.name === playerProfile.name;
+                const highlight = isMe ? 'bg-cyan-500/20 border border-cyan-400/50 rounded px-2 py-1' : 'px-2 py-0.5';
+                return `
+                    <div class="flex justify-between items-center ${highlight}">
+                        <div class="flex items-center gap-2 truncate">
+                            <span class="font-bold text-yellow-400 w-6">${medal}</span>
+                            <span>${entry.flag || '🌍'}</span>
+                            <span class="font-bold text-white truncate">${entry.name || 'Pilote'}</span>
+                        </div>
+                        <span class="font-black neon-text-cyan">${formatCompactScore(entry.score)}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Gestionnaire de rangs dans le Panel Admin
+        function renderAdminRankManager() {
+            const container = document.getElementById('admin-rank-manager-list');
+            if (!container) return;
+
+            const list = getActiveLeaderboardList();
+            if (list.length === 0) {
+                container.innerHTML = `<div class="text-gray-400 text-center py-2">Aucun joueur dans le classement</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map((entry, idx) => `
+                <div class="flex items-center justify-between bg-black/80 border border-gray-700 rounded-lg px-2.5 py-1.5">
+                    <div class="flex items-center gap-1.5 truncate">
+                        <span class="text-yellow-400 font-black">#${idx + 1}</span>
+                        <span>${entry.flag || '🌍'}</span>
+                        <span class="text-white font-bold truncate">${entry.name || 'Pilote'}</span>
+                        <span class="text-cyan-400 text-[10px]">(${formatCompactScore(entry.score)})</span>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button data-ban-quick="${entry.name}" class="px-1.5 py-0.5 rounded bg-red-600/30 border border-red-500 text-red-300 font-black hover:bg-red-500/40 cursor-pointer" title="Ban IP rapide (5 min)">🚫</button>
+                        <button data-move-dir="up" data-idx="${idx}" class="px-2 py-0.5 rounded bg-cyan-600/30 border border-cyan-400 text-cyan-200 font-black hover:bg-cyan-500/40 cursor-pointer" title="Monter d'un rang">▲</button>
+                        <button data-move-dir="down" data-idx="${idx}" class="px-2 py-0.5 rounded bg-pink-600/30 border border-pink-400 text-pink-200 font-black hover:bg-pink-500/40 cursor-pointer" title="Descendre d'un rang">▼</button>
+                    </div>
+                </div>
+            `).join('');
+
+            container.querySelectorAll('button[data-ban-quick]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const target = btn.getAttribute('data-ban-quick');
+                    document.getElementById('admin-ban-target').value = target;
+                    banPlayerIp(target, 5, 'Banni depuis le classement');
+                });
+            });
+
+            container.querySelectorAll('button[data-move-dir]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = parseInt(btn.getAttribute('data-idx'), 10);
+                    const dir = btn.getAttribute('data-move-dir');
+                    movePlayerRank(idx, dir);
+                });
+            });
+        }
+
+        function renderActiveBansList() {
+            const listEl = document.getElementById('admin-active-bans-list');
+            if (!listEl) return;
+            const now = Date.now();
+            const validBans = activeBansList.filter(b => b.expiresAt > now);
+            if (validBans.length === 0) {
+                listEl.innerHTML = `<div class="text-gray-500 text-center">Aucun bannissement actif</div>`;
+                return;
+            }
+            listEl.innerHTML = validBans.map(b => {
+                const minsLeft = Math.max(1, Math.ceil((b.expiresAt - now) / 60000));
+                return `
+                    <div class="flex justify-between items-center bg-red-950/30 border border-red-500/30 rounded px-2 py-1">
+                        <span class="text-red-200 truncate">🚫 <b>${b.targetName || b.ip}</b> (${b.ip || 'IP'}) - ${minsLeft}m</span>
+                        <button data-unban-id="${b.id}" class="text-cyan-300 underline font-bold ml-2 cursor-pointer">Déban</button>
+                    </div>
+                `;
+            }).join('');
+
+            listEl.querySelectorAll('button[data-unban-id]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const banId = btn.getAttribute('data-unban-id');
+                    if (db && currentUser) {
+                        try {
+                            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'ip_bans', banId));
+                        } catch (e) {}
+                    }
+                    activeBansList = activeBansList.filter(b => b.id !== banId);
+                    localStorage.setItem('cyberSlideLocalBans', JSON.stringify(activeBansList));
+                    renderActiveBansList();
+                    showAdminToast('✅ Joueur débanni !');
+                });
+            });
+        }
+
+        async function banPlayerIp(targetQuery, durationMinutes, reason) {
+            const cleanTarget = targetQuery.trim();
+            if (!cleanTarget) return;
+
+            const matchedPlayer = getActiveLeaderboardList().find(
+                p => (p.name || '').toLowerCase() === cleanTarget.toLowerCase() || (p.ip || '') === cleanTarget
+            );
+
+            const banId = 'ban_' + cleanTarget.toLowerCase().replace(/[^a-z0-9]/g, '_') + '_' + Date.now();
+            const banData = {
+                id: banId,
+                targetName: matchedPlayer ? matchedPlayer.name : cleanTarget,
+                ip: matchedPlayer?.ip || (cleanTarget.includes('.') ? cleanTarget : 'IP-' + cleanTarget.toUpperCase()),
+                fingerprint: matchedPlayer?.fingerprint || '',
+                reason: reason || 'Banni par Julio_DEV',
+                expiresAt: Date.now() + durationMinutes * 60 * 1000,
+                bannedBy: 'Julio_DEV'
+            };
+
+            if (db && currentUser) {
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'ip_bans', banId), banData);
+                } catch (e) {}
+            }
+            activeBansList.push(banData);
+            localStorage.setItem('cyberSlideLocalBans', JSON.stringify(activeBansList));
+            renderActiveBansList();
+            playSound('glitch');
+            showAdminToast(`🚫 Ban IP (${durationMinutes} min) appliqué à ${banData.targetName} (${banData.ip}) !`);
+        }
+
+        async function movePlayerRank(index, direction) {
+            const list = getActiveLeaderboardList();
+            const targetIdx = direction === 'up' ? index - 1 : index + 1;
+            if (targetIdx < 0 || targetIdx >= list.length) return;
+
+            // Échange les deux joueurs dans la liste
+            const temp = list[index];
+            list[index] = list[targetIdx];
+            list[targetIdx] = temp;
+
+            // Attribue un rang personnalisé explicite (1, 2, 3...) à chaque joueur pour écraser l'ordre par score
+            list.forEach((item, i) => {
+                item.customRank = i + 1;
+            });
+
+            if (db && currentUser && leaderboardData.length > 0) {
+                try {
+                    await Promise.all(list.map(item =>
+                        setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', item.id), {
+                            customRank: item.customRank
+                        }, { merge: true })
+                    ));
+                } catch (e) {
+                    console.warn("Erreur mise à jour des rangs:", e);
+                }
+            } else {
+                localStorage.setItem('cyberSlideLocalBoard', JSON.stringify(list));
+                renderLeaderboard();
+                renderAdminRankManager();
+            }
+            playSound('coin');
+            showAdminToast(`🏆 Rang de ${temp.name} modifié (#${targetIdx + 1}) !`);
+        }
+
+        initFirebase();
+
+        // ==========================================
+        // 2. AUDIO SYNTHWAVE (TONE.JS)
+        // ==========================================
+        let synth = null;
+        let noiseSynth = null;
+        let audioReady = false;
+
+        async function initAudio() {
+            if (audioReady) return;
+            try {
+                await Tone.start();
+                synth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'sawtooth' },
+                    envelope: { attack: 0.01, decay: 0.15, sustain: 0.1, release: 0.3 }
+                }).toDestination();
+                synth.volume.value = -8;
+
+                noiseSynth = new Tone.NoiseSynth({
+                    noise: { type: 'white' },
+                    envelope: { attack: 0.005, decay: 0.25, sustain: 0 }
+                }).toDestination();
+                noiseSynth.volume.value = -10;
+                audioReady = true;
+            } catch (e) {}
+        }
+
+        function playSound(type) {
+            if (!audioReady || !synth) return;
+            try {
+                const now = Tone.now();
+                if (type === 'jump') {
+                    synth.triggerAttackRelease(['C4', 'G4', 'C5'], '16n', now);
+                } else if (type === 'speed') {
+                    synth.triggerAttackRelease(['E4', 'B4', 'E5', 'G#5'], '8n', now);
+                } else if (type === 'coin') {
+                    synth.triggerAttackRelease(['B5', 'E6'], '32n', now);
+                } else if (type === 'buy') {
+                    synth.triggerAttackRelease(['C5', 'E5', 'G5', 'C6'], '16n', now);
+                } else if (type === 'smash') {
+                    if (noiseSynth) noiseSynth.triggerAttackRelease('16n', now);
+                    synth.triggerAttackRelease(['C3', 'G3'], '16n', now);
+                } else if (type === 'glitch') {
+                    synth.triggerAttackRelease(['F#2', 'C2', 'G#2'], '8n', now);
+                } else if (type === 'crash') {
+                    if (noiseSynth) noiseSynth.triggerAttackRelease('4n', now);
+                    synth.triggerAttackRelease(['C2', 'C#2', 'D2'], '4n', now);
+                }
+            } catch (e) {}
+        }
+
+        // ==========================================
+        // 3. SCÈNE THREE.JS, CAMÉRA & LUMIÈRES
+        // ==========================================
+        const canvas = document.getElementById('game-canvas');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x05020a);
+        scene.fog = new THREE.FogExp2(0x05020a, 0.009);
+
+        const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 260);
+        camera.position.set(0, 4.5, 8);
+
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+        // Lumières
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xff007f, 1.2);
+        dirLight.position.set(15, 30, 15);
+        scene.add(dirLight);
+        scene.add(dirLight.target);
+
+        const shipLight = new THREE.PointLight(0x00f3ff, 2.5, 18);
+        scene.add(shipLight);
+
+        // Soleil Synthwave à l'horizon
+        const sunGeo = new THREE.CircleGeometry(42, 32);
+        const sunMat = new THREE.MeshBasicMaterial({ color: 0xff007f, fog: false });
+        const sun = new THREE.Mesh(sunGeo, sunMat);
+        sun.position.set(0, 22, -175);
+        scene.add(sun);
+
+        // Champ d'étoiles
+        const starGeo = new THREE.BufferGeometry();
+        const starCount = 700;
+        const starPositions = new Float32Array(starCount * 3);
+        for (let i = 0; i < starCount * 3; i += 3) {
+            starPositions[i] = (Math.random() - 0.5) * 260;
+            starPositions[i + 1] = Math.random() * 110 + 5;
+            starPositions[i + 2] = (Math.random() - 0.5) * 260;
+        }
+        starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+        const starMat = new THREE.PointsMaterial({ color: 0x00f3ff, size: 0.6 });
+        const starField = new THREE.Points(starGeo, starMat);
+        scene.add(starField);
+
+        // ==========================================
+        // 4. VAISSEAU DU JOUEUR & MODÈLES 3D DE SKINS
+        // ==========================================
+        const bodyMat = new THREE.MeshStandardMaterial({ color: 0x161829, roughness: 0.25, metalness: 0.85 });
+        const chromeMat = new THREE.MeshStandardMaterial({ color: 0x8899bb, roughness: 0.15, metalness: 0.95 });
+        const neonCyanMat = new THREE.MeshStandardMaterial({ color: 0x00f3ff, emissive: 0x00f3ff, emissiveIntensity: 1.6 });
+        const neonPinkMat = new THREE.MeshStandardMaterial({ color: 0xff007f, emissive: 0xff007f, emissiveIntensity: 1.6 });
+        const flameMat = new THREE.MeshBasicMaterial({ color: 0x00f3ff });
+
+        const playerGroup = new THREE.Group();
+        const shipVisualGroup = new THREE.Group();
+        playerGroup.add(shipVisualGroup);
+
+        let animatedSkinParts = [];
+
+        // Réacteurs gauche et droite (communs et positionnés selon le skin)
+        const flameGeo = new THREE.ConeGeometry(0.22, 1.25, 10);
+        flameGeo.rotateX(Math.PI / 2);
+
+        const leftFlame = new THREE.Mesh(flameGeo, flameMat);
+        leftFlame.position.set(-0.48, 0, 1.7);
+        playerGroup.add(leftFlame);
+
+        const rightFlame = new THREE.Mesh(flameGeo, flameMat);
+        rightFlame.position.set(0.48, 0, 1.7);
+        playerGroup.add(rightFlame);
+
+        function buildShipGeometry(skinId) {
+            // Nettoie l'ancien modèle 3D
+            while (shipVisualGroup.children.length > 0) {
+                shipVisualGroup.remove(shipVisualGroup.children[0]);
+            }
+            animatedSkinParts = [];
+
+            if (skinId === 'emerald') {
+                // === SKIN 2 : DRAGON ÉMERAUDE (Vrai Dragon ailé avec cou, tête cornue, ailes articulées et queue) ===
+                // Torse blindé du dragon
+                const torso = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 1), bodyMat);
+                torso.scale.set(0.95, 0.65, 2.1);
+                shipVisualGroup.add(torso);
+
+                // Long cou + Tête de Dragon à l'avant
+                const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.42, 1.3, 6), bodyMat);
+                neck.rotation.x = -Math.PI / 2.3;
+                neck.position.set(0, 0.25, -1.35);
+                shipVisualGroup.add(neck);
+
+                const head = new THREE.Mesh(new THREE.ConeGeometry(0.36, 1.0, 5), chromeMat);
+                head.rotation.x = -Math.PI / 2;
+                head.position.set(0, 0.38, -2.05);
+                shipVisualGroup.add(head);
+
+                // Yeux lumineux & Cornes de Dragon
+                for (let side of [-1, 1]) {
+                    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), neonCyanMat);
+                    eye.position.set(side * 0.18, 0.44, -1.85);
+                    shipVisualGroup.add(eye);
+
+                    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.95, 4), neonSecondaryOrGold(neonPinkMat));
+                    horn.rotation.x = Math.PI / 3;
+                    horn.rotation.z = side * -0.35;
+                    horn.position.set(side * 0.26, 0.68, -1.45);
+                    shipVisualGroup.add(horn);
+
+                    // Ailes de dragon articulées (Pivot pour battement d'ailes)
+                    const wingPivot = new THREE.Group();
+                    wingPivot.position.set(side * 0.45, 0.15, -0.1);
+
+                    const wingArm = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.1, 0.25), chromeMat);
+                    wingArm.position.set(side * 0.8, 0.1, -0.15);
+                    wingArm.rotation.y = side * -0.2;
+                    wingPivot.add(wingArm);
+
+                    const wingMembrane = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.04, 1.25), bodyMat);
+                    wingMembrane.position.set(side * 0.9, 0.06, 0.35);
+                    wingMembrane.rotation.y = side * -0.25;
+                    wingPivot.add(wingMembrane);
+
+                    const wingTip = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.5, 4), neonCyanMat);
+                    wingTip.rotation.z = side * -Math.PI / 2;
+                    wingTip.position.set(side * 2.1, 0.12, 0.15);
+                    wingPivot.add(wingTip);
+
+                    shipVisualGroup.add(wingPivot);
+                    animatedSkinParts.push({ mesh: wingPivot, flapSide: side, flapSpeed: 7.0 });
+                }
+
+                // Queue serpentine avec pointe néon
+                const tail = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.8, 5), bodyMat);
+                tail.rotation.x = Math.PI / 2;
+                tail.position.set(0, 0.05, 1.75);
+                shipVisualGroup.add(tail);
+
+                const tailBlade = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), neonCyanMat);
+                tailBlade.scale.set(1.4, 0.2, 1.8);
+                tailBlade.position.set(0, 0.05, 2.55);
+                shipVisualGroup.add(tailBlade);
+
+                leftFlame.position.set(-0.38, -0.05, 1.35);
+                rightFlame.position.set(0.38, -0.05, 1.35);
+
+            } else if (skinId === 'gold') {
+                // === SKIN 3 : OR IMPÉRIAL (Vaisseau Catamaran Double-Fuselage + Ailes d'Ange + Couronne Solaire) ===
+                // Deux fuselages latéraux chromés reliés par un pont central
+                for (let side of [-1, 1]) {
+                    const pontoon = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.36, 3.4, 8), bodyMat);
+                    pontoon.rotation.x = -Math.PI / 2;
+                    pontoon.position.set(side * 0.78, 0, -0.15);
+                    shipVisualGroup.add(pontoon);
+
+                    const spearTip = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.9, 6), chromeMat);
+                    spearTip.rotation.x = -Math.PI / 2;
+                    spearTip.position.set(side * 0.78, 0, -2.1);
+                    shipVisualGroup.add(spearTip);
+
+                    // Doubles ailes d'ange dorées étagées
+                    const upperWing = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.08, 0.85), bodyMat);
+                    upperWing.position.set(side * 1.55, 0.24, 0.35);
+                    upperWing.rotation.z = side * 0.28;
+                    upperWing.rotation.y = side * -0.35;
+                    shipVisualGroup.add(upperWing);
+
+                    const lowerWing = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.07, 0.65), neonCyanMat);
+                    lowerWing.position.set(side * 1.4, -0.15, 0.55);
+                    lowerWing.rotation.z = side * -0.22;
+                    lowerWing.rotation.y = side * -0.35;
+                    shipVisualGroup.add(lowerWing);
+                }
+
+                // Pont central & Cristal Solaire Lévitant
+                const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.16, 1.3), chromeMat);
+                bridge.position.set(0, 0, 0.2);
+                shipVisualGroup.add(bridge);
+
+                const sunCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), neonPinkMat);
+                sunCrystal.position.set(0, 0.32, -0.1);
+                shipVisualGroup.add(sunCrystal);
+                animatedSkinParts.push({ mesh: sunCrystal, rotY: 4.0 });
+
+                // Grande auréole solaire rotative
+                const halo = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.06, 8, 28), neonCyanMat);
+                halo.position.set(0, 0.2, 1.15);
+                shipVisualGroup.add(halo);
+                animatedSkinParts.push({ mesh: halo, rotZ: 3.5 });
+
+                leftFlame.position.set(-0.78, 0, 1.75);
+                rightFlame.position.set(0.78, 0, 1.75);
+
+            } else if (skinId === 'silver') {
+                // === SKIN ULTRA-RARE : ARGENT CHROMÉ (Intercepteur Furtif Miroir à Triple Ailerons) ===
+                const centralNeedle = new THREE.Mesh(new THREE.ConeGeometry(0.52, 3.6, 8), chromeMat);
+                centralNeedle.rotation.x = -Math.PI / 2;
+                shipVisualGroup.add(centralNeedle);
+
+                const cockpitGlass = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 1), neonCyanMat);
+                cockpitGlass.scale.set(0.85, 0.55, 2.2);
+                cockpitGlass.position.set(0, 0.24, -0.2);
+                shipVisualGroup.add(cockpitGlass);
+
+                // Ailes chromées rasantes en flèche inversée
+                for (let side of [-1, 1]) {
+                    const silverWing = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 0.9), chromeMat);
+                    silverWing.position.set(side * 1.25, 0, 0.25);
+                    silverWing.rotation.y = side * 0.38;
+                    shipVisualGroup.add(silverWing);
+
+                    const wingEdge = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.1, 0.14), neonCyanMat);
+                    wingEdge.position.set(side * 1.28, 0, -0.18);
+                    wingEdge.rotation.y = side * 0.38;
+                    shipVisualGroup.add(wingEdge);
+
+                    // Nacelles latérales argentées
+                    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 1.9, 10), bodyMat);
+                    pod.rotation.x = -Math.PI / 2;
+                    pod.position.set(side * 1.05, -0.05, 0.35);
+                    shipVisualGroup.add(pod);
+                }
+
+                // Dérive dorsale chromée haute
+                const dorsalFin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.95, 1.2), chromeMat);
+                dorsalFin.position.set(0, 0.48, 0.85);
+                dorsalFin.rotation.x = -0.25;
+                shipVisualGroup.add(dorsalFin);
+
+                leftFlame.position.set(-1.05, -0.05, 1.45);
+                rightFlame.position.set(1.05, -0.05, 1.45);
+
+            } else if (skinId === 'spectre') {
+                // === SKIN 4 : SPECTRE PLASMA (Soucoupe / Intercepteur Alien X-Wing avec 4 lames et anneau Saturne) ===
+                // Dôme central façon vaisseau alien
+                const saucerDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.15, 0.32, 16), bodyMat);
+                saucerDisk.position.set(0, 0, 0);
+                shipVisualGroup.add(saucerDisk);
+
+                const plasmaDome = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), neonPinkMat);
+                plasmaDome.position.set(0, 0.18, -0.05);
+                shipVisualGroup.add(plasmaDome);
+
+                // 4 Lames d'énergie en X (façon X-Wing futuriste)
+                const xAngles = [0.45, -0.45, Math.PI - 0.45, Math.PI + 0.45];
+                for (let ang of xAngles) {
+                    const bladeGroup = new THREE.Group();
+                    bladeGroup.rotation.z = ang;
+
+                    const blade = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.07, 0.55), bodyMat);
+                    blade.position.set(1.25, 0, 0.2);
+                    bladeGroup.add(blade);
+
+                    const laserEdge = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.09, 0.12), neonCyanMat);
+                    laserEdge.position.set(1.28, 0, -0.1);
+                    bladeGroup.add(laserEdge);
+
+                    shipVisualGroup.add(bladeGroup);
+                }
+
+                // Anneau orbital incliné autour du vaisseau
+                const saturnRing = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.04, 8, 36), neonCyanMat);
+                saturnRing.rotation.x = Math.PI / 2.3;
+                saturnRing.rotation.y = 0.25;
+                shipVisualGroup.add(saturnRing);
+                animatedSkinParts.push({ mesh: saturnRing, rotZ: -5.0 });
+
+                leftFlame.position.set(-0.55, 0, 1.25);
+                rightFlame.position.set(0.55, 0, 1.25);
+
+            } else if (skinId === 'galaxy') {
+                // === SKIN ULTIME : GALAXY OVERLORD (Vaisseau Cosmique avec Nébuleuse, Étoiles en orbite et Double Anneau Galactique) ===
+                const coreBody = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 2), bodyMat);
+                coreBody.scale.set(1.1, 0.55, 2.4);
+                shipVisualGroup.add(coreBody);
+
+                // Noyau trou noir lumineux central
+                const blackHole = new THREE.Mesh(new THREE.SphereGeometry(0.48, 16, 16), neonPinkMat);
+                blackHole.position.set(0, 0.25, -0.15);
+                shipVisualGroup.add(blackHole);
+
+                // Ailes stellaires en trident cosmique
+                for (let side of [-1, 1]) {
+                    const cosmicWing = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.08, 1.1), chromeMat);
+                    cosmicWing.position.set(side * 1.45, 0, 0.2);
+                    cosmicWing.rotation.y = side * -0.35;
+                    cosmicWing.rotation.z = side * 0.15;
+                    shipVisualGroup.add(cosmicWing);
+
+                    const starLance = new THREE.Mesh(new THREE.ConeGeometry(0.16, 2.4, 5), neonCyanMat);
+                    starLance.rotation.x = -Math.PI / 2;
+                    starLance.position.set(side * 2.15, 0.1, -0.3);
+                    shipVisualGroup.add(starLance);
+                }
+
+                // Double anneau galactique incliné en contre-rotation
+                const galaxyRing1 = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.05, 8, 40), neonCyanMat);
+                galaxyRing1.rotation.x = Math.PI / 2.4;
+                galaxyRing1.rotation.y = 0.35;
+                shipVisualGroup.add(galaxyRing1);
+                animatedSkinParts.push({ mesh: galaxyRing1, rotZ: 4.5 });
+
+                const galaxyRing2 = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.035, 8, 40), neonPinkMat);
+                galaxyRing2.rotation.x = Math.PI / 2.1;
+                galaxyRing2.rotation.y = -0.35;
+                shipVisualGroup.add(galaxyRing2);
+                animatedSkinParts.push({ mesh: galaxyRing2, rotZ: -3.2 });
+
+                // Couronne d'étoiles en orbite autour du vaisseau
+                const orbitGroup = new THREE.Group();
+                const starOrbGeo = new THREE.OctahedronGeometry(0.14, 0);
+                for (let s = 0; s < 8; s++) {
+                    const ang = (s / 8) * Math.PI * 2;
+                    const orb = new THREE.Mesh(starOrbGeo, s % 2 === 0 ? neonCyanMat : neonPinkMat);
+                    orb.position.set(Math.cos(ang) * 1.95, 0.2, Math.sin(ang) * 1.95);
+                    orbitGroup.add(orb);
+                }
+                shipVisualGroup.add(orbitGroup);
+                animatedSkinParts.push({ mesh: orbitGroup, rotY: 3.8 });
+
+                leftFlame.position.set(-0.7, 0, 1.75);
+                rightFlame.position.set(0.7, 0, 1.75);
+
+            } else {
+                // === SKIN 1 : CYBER CLASSIC (Chasseur profilé avec doubles dérives) ===
+                const hull = new THREE.Mesh(new THREE.ConeGeometry(0.62, 2.9, 6), bodyMat);
+                hull.rotation.x = -Math.PI / 2;
+                shipVisualGroup.add(hull);
+
+                const noseTip = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 6), neonCyanMat);
+                noseTip.rotation.x = -Math.PI / 2;
+                noseTip.position.set(0, 0, -1.55);
+                shipVisualGroup.add(noseTip);
+
+                for (let side of [-1, 1]) {
+                    const wing = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.1, 1.15), chromeMat);
+                    wing.position.set(side * 0.95, -0.05, 0.35);
+                    wing.rotation.y = side * -0.3;
+                    shipVisualGroup.add(wing);
+
+                    const trim = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.13, 0.2), neonCyanMat);
+                    trim.position.set(side * 0.98, -0.04, 0.85);
+                    trim.rotation.y = side * -0.3;
+                    shipVisualGroup.add(trim);
+
+                    const stabilizer = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.65, 0.6), bodyMat);
+                    stabilizer.position.set(side * 0.65, 0.28, 0.75);
+                    stabilizer.rotation.z = side * -0.2;
+                    shipVisualGroup.add(stabilizer);
+                }
+
+                const cockpit = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 1.05), neonPinkMat);
+                cockpit.position.set(0, 0.24, -0.1);
+                shipVisualGroup.add(cockpit);
+
+                leftFlame.position.set(-0.45, 0, 1.65);
+                rightFlame.position.set(0.45, 0, 1.65);
+            }
+        }
+
+        function neonSecondaryOrGold(mat) {
+            return mat;
+        }
+
+        // Bouclier Phase Turbo autour du vaisseau
+        const shieldGeo = new THREE.IcosahedronGeometry(1.75, 1);
+        const shieldMat = new THREE.MeshBasicMaterial({
+            color: 0x00ff66,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.3
+        });
+        const phaseShield = new THREE.Mesh(shieldGeo, shieldMat);
+        phaseShield.visible = false;
+        playerGroup.add(phaseShield);
+
+        // Lignes de vitesse hyper-espace
+        const speedLinesGroup = new THREE.Group();
+        const lineGeo = new THREE.BoxGeometry(0.06, 0.06, 4.5);
+        const lineMat = new THREE.MeshBasicMaterial({ color: 0x00ff66, transparent: true, opacity: 0.7 });
+        for (let i = 0; i < 28; i++) {
+            const line = new THREE.Mesh(lineGeo, lineMat);
+            const angle = Math.random() * Math.PI * 2;
+            const radius = 3.2 + Math.random() * 5.5;
+            line.position.set(Math.cos(angle) * radius, Math.sin(angle) * radius, -Math.random() * 45);
+            speedLinesGroup.add(line);
+        }
+        speedLinesGroup.visible = false;
+        scene.add(speedLinesGroup);
+
+        scene.add(playerGroup);
+
+        // ==========================================
+        // 5. PISTE, BOOSTS, PIÈCES, MALUS & PARTICULES
+        // ==========================================
+        const TRACK_WIDTH = 13;
+        const SEGMENT_LENGTH = 30;
+        const NUM_SEGMENTS = 9;
+
+        let trackSegments = [];
+        let obstacles = [];
+        let pads = [];
+        let coins = [];
+        let maluses = [];
+        let particles = [];
+        let shockwaves = [];
+
+        // Textures procédurales animées pour les pads
+        function createChevronTexture(bgHex, arrowHex) {
+            const c = document.createElement('canvas');
+            c.width = 128;
+            c.height = 128;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = bgHex;
+            ctx.fillRect(0, 0, 128, 128);
+
+            ctx.strokeStyle = arrowHex;
+            ctx.lineWidth = 14;
+            ctx.lineCap = 'round';
+            for (let y = -32; y <= 160; y += 48) {
+                ctx.beginPath();
+                ctx.moveTo(20, y + 28);
+                ctx.lineTo(64, y);
+                ctx.lineTo(108, y + 28);
+                ctx.stroke();
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        const jumpPadTex = createChevronTexture('#332800', '#ffe600');
+        const speedPadTex = createChevronTexture('#003314', '#00ff66');
+
+        const roadMat = new THREE.MeshStandardMaterial({ color: 0x0b0719, roughness: 0.7, metalness: 0.3 });
+        const railMat = new THREE.MeshStandardMaterial({ color: 0x00f3ff, emissive: 0x00f3ff, emissiveIntensity: 0.9 });
+        const obstacleMat = new THREE.MeshStandardMaterial({ color: 0xff0044, emissive: 0x990022, emissiveIntensity: 0.7, roughness: 0.3 });
+        const coinMat = new THREE.MeshStandardMaterial({ color: 0xffd700, emissive: 0xffaa00, emissiveIntensity: 0.8, metalness: 0.9, roughness: 0.2 });
+
+        function createExplosion(pos, colorHex, count = 20) {
+            const geo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+            for (let i = 0; i < count; i++) {
+                const pt = new THREE.Mesh(geo, mat);
+                pt.position.copy(pos);
+                pt.userData = {
+                    vel: new THREE.Vector3(
+                        (Math.random() - 0.5) * 18,
+                        Math.random() * 14 + 3,
+                        (Math.random() - 0.5) * 18
+                    ),
+                    life: 1.0
+                };
+                scene.add(pt);
+                particles.push(pt);
+            }
+        }
+
+        function createShockwave(pos, colorHex, vertical = false) {
+            const geo = new THREE.RingGeometry(0.5, 1.1, 32);
+            const mat = new THREE.MeshBasicMaterial({
+                color: colorHex,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.95
+            });
+            const sw = new THREE.Mesh(geo, mat);
+            sw.position.copy(pos);
+            if (!vertical) {
+                sw.rotation.x = -Math.PI / 2;
+                sw.position.y = 0.1;
+            }
+            sw.userData = { expandSpeed: 22, life: 1.0 };
+            scene.add(sw);
+            shockwaves.push(sw);
+        }
+
+        function createTrackSegment(zPos, isSafeStart = false) {
+            const segGroup = new THREE.Group();
+            segGroup.position.z = zPos;
+
+            // Sol principal
+            const floorGeo = new THREE.BoxGeometry(TRACK_WIDTH, 0.5, SEGMENT_LENGTH);
+            const floor = new THREE.Mesh(floorGeo, roadMat);
+            floor.position.y = -0.25;
+            segGroup.add(floor);
+
+            // Grille néon au sol
+            const grid = new THREE.GridHelper(TRACK_WIDTH, 6, 0xff007f, 0x2a1458);
+            grid.scale.z = SEGMENT_LENGTH / TRACK_WIDTH;
+            grid.position.y = 0.02;
+            segGroup.add(grid);
+
+            // Grands murs néon latéraux (empêchent de tomber et encadrent la piste)
+            const wallHeight = 3.2;
+            const wallMat = new THREE.MeshStandardMaterial({
+                color: 0x120826,
+                emissive: 0x005577,
+                emissiveIntensity: 0.4,
+                roughness: 0.3,
+                metalness: 0.8
+            });
+            const wallGeo = new THREE.BoxGeometry(0.6, wallHeight, SEGMENT_LENGTH);
+
+            const leftWall = new THREE.Mesh(wallGeo, wallMat);
+            leftWall.position.set(-TRACK_WIDTH / 2 - 0.3, wallHeight / 2, 0);
+            const leftEdges = new THREE.EdgesGeometry(wallGeo);
+            leftWall.add(new THREE.LineSegments(leftEdges, new THREE.LineBasicMaterial({ color: 0x00f3ff })));
+            segGroup.add(leftWall);
+
+            const rightWall = new THREE.Mesh(wallGeo, wallMat);
+            rightWall.position.set(TRACK_WIDTH / 2 + 0.3, wallHeight / 2, 0);
+            const rightEdges = new THREE.EdgesGeometry(wallGeo);
+            rightWall.add(new THREE.LineSegments(rightEdges, new THREE.LineBasicMaterial({ color: 0x00f3ff })));
+            segGroup.add(rightWall);
+
+            // Bandes lumineuses supérieures sur les murs
+            const railGeo = new THREE.BoxGeometry(0.66, 0.25, SEGMENT_LENGTH);
+            const leftRail = new THREE.Mesh(railGeo, railMat);
+            leftRail.position.set(-TRACK_WIDTH / 2 - 0.3, wallHeight + 0.1, 0);
+            segGroup.add(leftRail);
+
+            const rightRail = new THREE.Mesh(railGeo, railMat);
+            rightRail.position.set(TRACK_WIDTH / 2 + 0.3, wallHeight + 0.1, 0);
+            segGroup.add(rightRail);
+
+            // Gratte-ciels cyber sur les côtés
+            for (let side of [-1, 1]) {
+                for (let b = 0; b < 2; b++) {
+                    const bWidth = 4 + Math.random() * 5;
+                    const bHeight = 14 + Math.random() * 34;
+                    const bDepth = 5 + Math.random() * 6;
+                    const bGeo = new THREE.BoxGeometry(bWidth, bHeight, bDepth);
+                    const bMat = new THREE.MeshStandardMaterial({
+                        color: 0x070414,
+                        roughness: 0.4,
+                        metalness: 0.7
+                    });
+                    const building = new THREE.Mesh(bGeo, bMat);
+                    const offsetX = side * (TRACK_WIDTH / 2 + 6 + Math.random() * 14);
+                    const offsetZ = (Math.random() - 0.5) * SEGMENT_LENGTH;
+                    building.position.set(offsetX, bHeight / 2 - 4, offsetZ);
+
+                    // Arêtes lumineuses néon sur les immeubles
+                    const edges = new THREE.EdgesGeometry(bGeo);
+                    const edgeColor = Math.random() > 0.5 ? 0x00f3ff : 0xff007f;
+                    const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: edgeColor }));
+                    building.add(line);
+
+                    segGroup.add(building);
+                }
+            }
+
+            scene.add(segGroup);
+            trackSegments.push(segGroup);
+
+            if (!isSafeStart) {
+                populateSegment(zPos);
+            }
+        }
+
+        function populateSegment(zCenter) {
+            const placedPads = [];
+
+            // 1. Génération des Boosts (Tremplin Jaune ou Pad Vitesse Vert)
+            if (Math.random() < 0.72) {
+                const isJump = Math.random() < 0.55;
+                const padX = (Math.random() - 0.5) * (TRACK_WIDTH - 4.2);
+                const padZ = zCenter + (Math.random() - 0.5) * (SEGMENT_LENGTH - 8);
+                placedPads.push({ x: padX, z: padZ });
+
+                const padGroup = new THREE.Group();
+                padGroup.position.set(padX, 0.05, padZ);
+
+                if (isJump) {
+                    // Tremplin jaune incliné
+                    const rampGeo = new THREE.BoxGeometry(2.6, 0.45, 3.6);
+                    const rampMat = new THREE.MeshStandardMaterial({
+                        map: jumpPadTex,
+                        emissive: 0xffaa00,
+                        emissiveIntensity: 0.45
+                    });
+                    const ramp = new THREE.Mesh(rampGeo, rampMat);
+                    ramp.rotation.x = 0.28;
+                    ramp.position.y = 0.35;
+                    padGroup.add(ramp);
+
+                    const borderGeo = new THREE.BoxGeometry(2.8, 0.12, 3.7);
+                    const borderMat = new THREE.MeshBasicMaterial({ color: 0xffe600 });
+                    const border = new THREE.Mesh(borderGeo, borderMat);
+                    border.rotation.x = 0.28;
+                    border.position.y = 0.22;
+                    padGroup.add(border);
+                } else {
+                    // Pad de vitesse vert au sol
+                    const speedGeo = new THREE.BoxGeometry(2.6, 0.14, 3.8);
+                    const speedMat = new THREE.MeshStandardMaterial({
+                        map: speedPadTex,
+                        emissive: 0x00ff66,
+                        emissiveIntensity: 0.5
+                    });
+                    const speedMesh = new THREE.Mesh(speedGeo, speedMat);
+                    padGroup.add(speedMesh);
+
+                    const beamGeo = new THREE.BoxGeometry(2.7, 2.2, 0.08);
+                    const beamMat = new THREE.MeshBasicMaterial({
+                        color: 0x00ff66,
+                        transparent: true,
+                        opacity: 0.22
+                    });
+                    const beam = new THREE.Mesh(beamGeo, beamMat);
+                    beam.position.set(0, 1.1, 1.8);
+                    padGroup.add(beam);
+                }
+
+                scene.add(padGroup);
+                pads.push({
+                    mesh: padGroup,
+                    type: isJump ? 'jump' : 'speed',
+                    used: false
+                });
+            }
+
+            // 2. Génération des Obstacles (plus nombreux, en évitant soigneusement les boosts)
+            const numObstacles = 4 + Math.floor(Math.random() * 3);
+            for (let i = 0; i < numObstacles; i++) {
+                const width = 1.7 + Math.random() * 2.0;
+                const height = 1.5 + Math.random() * 1.6;
+                const depth = 1.5 + Math.random() * 1.1;
+                const obsX = (Math.random() - 0.5) * (TRACK_WIDTH - width - 0.6);
+                const obsZ = zCenter + (Math.random() - 0.5) * (SEGMENT_LENGTH - 4);
+
+                // Vérifie qu'aucun pad de boost n'est bloqué par cet obstacle
+                const tooCloseToPad = placedPads.some(p =>
+                    Math.abs(p.x - obsX) < (width / 2 + 2.3) &&
+                    Math.abs(p.z - obsZ) < (depth / 2 + 4.8)
+                );
+                if (tooCloseToPad) continue;
+
+                // Évite de superposer deux obstacles exactement au même endroit
+                const overlapsOtherObs = obstacles.some(o =>
+                    Math.abs(o.mesh.position.x - obsX) < (width / 2 + o.width / 2 + 0.3) &&
+                    Math.abs(o.mesh.position.z - obsZ) < (depth / 2 + o.depth / 2 + 1.8)
+                );
+                if (overlapsOtherObs) continue;
+
+                const obsGeo = new THREE.BoxGeometry(width, height, depth);
+                const obsMesh = new THREE.Mesh(obsGeo, obstacleMat);
+                obsMesh.position.set(obsX, height / 2, obsZ);
+
+                const edges = new THREE.EdgesGeometry(obsGeo);
+                const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xff88aa }));
+                obsMesh.add(line);
+
+                scene.add(obsMesh);
+                obstacles.push({
+                    mesh: obsMesh,
+                    width,
+                    height,
+                    depth
+                });
+            }
+
+            // 3. Génération rare des Pièces Cyber (1 à 2 pièces max)
+            if (Math.random() < 0.24) {
+                const coinCount = 1 + Math.floor(Math.random() * 2);
+                const coinX = (Math.random() - 0.5) * (TRACK_WIDTH - 3.5);
+                const startZ = zCenter + (Math.random() - 0.5) * 10;
+
+                for (let c = 0; c < coinCount; c++) {
+                    const cz = startZ - c * 2.6;
+                    const blocked = obstacles.some(o =>
+                        Math.abs(o.mesh.position.x - coinX) < (o.width / 2 + 1.2) &&
+                        Math.abs(o.mesh.position.z - cz) < (o.depth / 2 + 1.5)
+                    );
+                    if (blocked) continue;
+
+                    const coinGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.18, 16);
+                    coinGeo.rotateX(Math.PI / 2);
+                    const coinMesh = new THREE.Mesh(coinGeo, coinMat);
+                    coinMesh.position.set(coinX, 0.9, cz);
+                    scene.add(coinMesh);
+                    coins.push({ mesh: coinMesh });
+                }
+            }
+
+            // 4. Génération très rare du Malus Virus Glitch (score -> 25 + recul)
+            if (score > 120 && Math.random() < 0.08) {
+                const malusX = (Math.random() - 0.5) * (TRACK_WIDTH - 4.0);
+                const malusZ = zCenter + (Math.random() - 0.5) * 12;
+
+                const blocked = obstacles.some(o =>
+                    Math.abs(o.mesh.position.x - malusX) < (o.width / 2 + 1.8) &&
+                    Math.abs(o.mesh.position.z - malusZ) < (o.depth / 2 + 2.2)
+                ) || placedPads.some(p =>
+                    Math.abs(p.x - malusX) < 2.5 &&
+                    Math.abs(p.z - malusZ) < 4.0
+                );
+
+                if (!blocked) {
+                    const malusGroup = new THREE.Group();
+                    malusGroup.position.set(malusX, 1.1, malusZ);
+
+                    const coreGeo = new THREE.OctahedronGeometry(0.65, 0);
+                    const coreMat = new THREE.MeshStandardMaterial({
+                        color: 0x9900ff,
+                        emissive: 0x7700ff,
+                        emissiveIntensity: 1.4
+                    });
+                    const core = new THREE.Mesh(coreGeo, coreMat);
+                    malusGroup.add(core);
+
+                    const wireGeo = new THREE.OctahedronGeometry(0.95, 0);
+                    const wireMat = new THREE.MeshBasicMaterial({ color: 0xff00ff, wireframe: true });
+                    const wire = new THREE.Mesh(wireGeo, wireMat);
+                    malusGroup.add(wire);
+
+                    scene.add(malusGroup);
+                    maluses.push({ mesh: malusGroup, core, wire });
+                }
+            }
+        }
+
+        // ==========================================
+        // 6. ÉTAT DU JEU, BOUTIQUE, SKINS, ADMIN & CONTRÔLES
+        // ==========================================
+        let gameState = 'START';
+        let score = 0;
+        let bestScore = parseInt(localStorage.getItem('cyberSlideBest')) || 0;
+        let totalCoins = parseInt(localStorage.getItem('cyberSlideCoins')) || 0;
+        let runCoins = 0;
+
+        let playerProfile = {
+            name: localStorage.getItem('cyberSlideName') || 'CyberRider',
+            flag: localStorage.getItem('cyberSlideFlag') || '🇫🇷',
+            country: localStorage.getItem('cyberSlideCountry') || 'France'
+        };
+
+        // Catalogue des Skins du vaisseau (avec raretés et pouvoirs uniques !)
+        const SHIP_SKINS = [
+            {
+                id: 'classic',
+                name: '🚀 Cyber Classic',
+                rarity: 'COMMUN',
+                rarityColor: 'text-cyan-300 border-cyan-400',
+                powerDesc: '⚡ Équilibré : Maniabilité standard.',
+                desc: 'Chasseur titane sombre avec néons cyan et rose.',
+                price: 0,
+                bodyColor: 0x161829,
+                chromeColor: 0x8899bb,
+                primaryNeon: 0x00f3ff,
+                secondaryNeon: 0xff007f
+            },
+            {
+                id: 'emerald',
+                name: '🐉 Dragon Émeraude',
+                rarity: 'RARE',
+                rarityColor: 'text-green-400 border-green-400',
+                powerDesc: '🦅 Pouvoir : Mega Jump +30% plus haut !',
+                desc: 'Dragon biomécanique ailé avec souffle émeraude.',
+                price: 250,
+                bodyColor: 0x0a1f14,
+                chromeColor: 0xffd700,
+                primaryNeon: 0x00ff66,
+                secondaryNeon: 0xaaff00
+            },
+            {
+                id: 'spectre',
+                name: '👻 Spectre Plasma',
+                rarity: 'ÉPIQUE',
+                rarityColor: 'text-purple-400 border-purple-400',
+                powerDesc: '⏱️ Pouvoir : Phase Turbo dure +1.5s plus longtemps !',
+                desc: 'Intercepteur X-Wing furtif entouré d\'un anneau orbital.',
+                price: 500,
+                bodyColor: 0x070312,
+                chromeColor: 0x6b21a8,
+                primaryNeon: 0xd946ef,
+                secondaryNeon: 0x7c3aed
+            },
+            {
+                id: 'silver',
+                name: '🥈 Argent Chromé',
+                rarity: 'ULTRA RARE ✨',
+                rarityColor: 'text-slate-200 border-slate-300',
+                powerDesc: '🧲 Pouvoir : Aimant à pièces intégré + Pièces x2 !',
+                desc: 'Vaisseau miroir en argent pur ultra-rare à triple dérives.',
+                price: 1200,
+                bodyColor: 0xc0c8d8,
+                chromeColor: 0xffffff,
+                primaryNeon: 0xe2e8f0,
+                secondaryNeon: 0x38bdf8
+            },
+            {
+                id: 'gold',
+                name: '👑 Or Impérial',
+                rarity: 'MYTHIQUE 🔥',
+                rarityColor: 'text-yellow-300 border-yellow-400',
+                powerDesc: '👑 Pouvoir : Score +25%, Bouclier départ & Pièces x2 !',
+                desc: 'Catamaran royal légendaire en or massif avec auréole solaire.',
+                price: 2500,
+                bodyColor: 0xd4af37,
+                chromeColor: 0xfff3b0,
+                primaryNeon: 0xffea00,
+                secondaryNeon: 0xff5500
+            },
+            {
+                id: 'galaxy',
+                name: '🌌 Galaxy Overlord',
+                rarity: 'CÉLESTE 🌌',
+                rarityColor: 'text-fuchsia-300 border-fuchsia-400',
+                powerDesc: '🌌 ULTIME : Phase 12s départ, Score x1.5, Pièces x3, Aimant Géant & Jump +40% !',
+                desc: 'Vaisseau cosmique entouré d\'une galaxie spirale et d\'étoiles en orbite.',
+                price: 5000,
+                bodyColor: 0x14052e,
+                chromeColor: 0xa855f7,
+                primaryNeon: 0x38bdf8,
+                secondaryNeon: 0xf43f5e
+            }
+        ];
+
+        let unlockedSkins = JSON.parse(localStorage.getItem('cyberSlideUnlockedSkins') || '["classic"]');
+        let equippedSkinId = localStorage.getItem('cyberSlideEquippedSkin') || 'classic';
+
+        function applyShipSkin(skinId) {
+            const skin = SHIP_SKINS.find(s => s.id === skinId) || SHIP_SKINS[0];
+            bodyMat.color.setHex(skin.bodyColor);
+            chromeMat.color.setHex(skin.chromeColor);
+            neonCyanMat.color.setHex(skin.primaryNeon);
+            neonCyanMat.emissive.setHex(skin.primaryNeon);
+            neonPinkMat.color.setHex(skin.secondaryNeon);
+            neonPinkMat.emissive.setHex(skin.secondaryNeon);
+            flameMat.color.setHex(skin.primaryNeon);
+            shipLight.color.setHex(skin.primaryNeon);
+            buildShipGeometry(skin.id);
+        }
+
+        function renderSkinsShop() {
+            updateCoinDisplays();
+            const container = document.getElementById('skins-list');
+            if (!container) return;
+
+            container.innerHTML = SHIP_SKINS.map(skin => {
+                const isUnlocked = unlockedSkins.includes(skin.id);
+                const isEquipped = equippedSkinId === skin.id;
+                const displayPrice = freeShopActive ? 0 : skin.price;
+
+                let btnHtml = '';
+                if (isEquipped) {
+                    btnHtml = `<button disabled class="shrink-0 px-3 py-2 rounded-lg bg-green-500/25 border border-green-400 text-green-300 font-black text-xs">ÉQUIPÉ ✔</button>`;
+                } else if (isUnlocked) {
+                    btnHtml = `<button data-skin-action="equip" data-skin-id="${skin.id}" class="shrink-0 px-3 py-2 rounded-lg bg-cyan-500/20 border border-cyan-400 text-cyan-300 font-black text-xs hover:bg-cyan-500/30 transition cursor-pointer">ÉQUIPER</button>`;
+                } else {
+                    btnHtml = `<button data-skin-action="buy" data-skin-id="${skin.id}" class="shrink-0 px-3 py-2 rounded-lg bg-yellow-500/20 border border-yellow-400 neon-text-gold font-black text-xs hover:bg-yellow-500/30 transition cursor-pointer">${displayPrice === 0 ? 'GRATUIT 🎁' : displayPrice + ' 🪙'}</button>`;
+                }
+
+                const borderClass = isEquipped ? 'border-green-400 bg-green-950/25' : 'border-purple-500/40 bg-black/70';
+
+                return `
+                    <div class="${borderClass} border rounded-xl p-3 flex items-center justify-between gap-3">
+                        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-bold text-white text-sm md:text-base">${skin.name}</span>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded border font-black ${skin.rarityColor}">${skin.rarity}</span>
+                            </div>
+                            <div class="text-xs text-yellow-300 font-bold mt-0.5">${skin.powerDesc}</div>
+                            <div class="text-[11px] text-gray-400">${skin.desc}</div>
+                        </div>
+                        ${btnHtml}
+                    </div>
+                `;
+            }).join('');
+
+            container.querySelectorAll('button[data-skin-action]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const action = btn.getAttribute('data-skin-action');
+                    const id = btn.getAttribute('data-skin-id');
+                    handleSkinAction(action, id);
+                });
+            });
+        }
+
+        function handleSkinAction(action, skinId) {
+            initAudio();
+            const skin = SHIP_SKINS.find(s => s.id === skinId);
+            if (!skin) return;
+
+            if (action === 'buy') {
+                const feedback = document.getElementById('skins-feedback');
+                const actualPrice = freeShopActive ? 0 : skin.price;
+                if (totalCoins < actualPrice) {
+                    feedback.innerText = `Pas assez de pièces ! Il te manque ${actualPrice - totalCoins} 🪙`;
+                    feedback.classList.remove('hidden');
+                    setTimeout(() => feedback.classList.add('hidden'), 2200);
+                    return;
+                }
+                totalCoins -= actualPrice;
+                localStorage.setItem('cyberSlideCoins', totalCoins);
+                unlockedSkins.push(skin.id);
+                localStorage.setItem('cyberSlideUnlockedSkins', JSON.stringify(unlockedSkins));
+                equippedSkinId = skin.id;
+                localStorage.setItem('cyberSlideEquippedSkin', equippedSkinId);
+                applyShipSkin(equippedSkinId);
+                playSound('buy');
+                feedback.classList.add('hidden');
+            } else if (action === 'equip') {
+                equippedSkinId = skin.id;
+                localStorage.setItem('cyberSlideEquippedSkin', equippedSkinId);
+                applyShipSkin(equippedSkinId);
+                playSound('coin');
+            }
+            renderSkinsShop();
+        }
+
+        applyShipSkin(equippedSkinId);
+
+        // Améliorations achetées pour la prochaine partie
+        let equippedPerks = {
+            headstart: false,
+            shield: false,
+            magnet: false
+        };
+        let activeMagnet = false;
+        let isRewinding = false;
+        let rewindTimer = 0;
+        let rewindTargetZ = 0;
+        let isAdminLoggedIn = false;
+        let godModeActive = false;
+        let freeShopActive = false;
+
+        function showAdminToast(msg) {
+            const toast = document.getElementById('admin-action-toast');
+            toast.innerText = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 2200);
+        }
+
+        function updateCoinDisplays() {
+            document.querySelectorAll('.total-coins-display').forEach(el => {
+                el.innerText = totalCoins;
+            });
+            document.getElementById('hud-coins-display').innerText = runCoins;
+        }
+
+        function updateShopUI() {
+            updateCoinDisplays();
+            const btnHeadstart = document.getElementById('buy-headstart-btn');
+            const btnShield = document.getElementById('buy-shield-btn');
+            const btnMagnet = document.getElementById('buy-magnet-btn');
+
+            btnHeadstart.innerText = equippedPerks.headstart ? 'ÉQUIPÉ ✔' : (freeShopActive ? 'GRATUIT 🎁' : '150 🪙');
+            btnHeadstart.disabled = equippedPerks.headstart;
+
+            btnShield.innerText = equippedPerks.shield ? 'ÉQUIPÉ ✔' : (freeShopActive ? 'GRATUIT 🎁' : '250 🪙');
+            btnShield.disabled = equippedPerks.shield;
+
+            btnMagnet.innerText = equippedPerks.magnet ? 'ÉQUIPÉ ✔' : (freeShopActive ? 'GRATUIT 🎁' : '300 🪙');
+            btnMagnet.disabled = equippedPerks.magnet;
+
+            const badges = [];
+            if (equippedPerks.headstart) badges.push('<span class="bg-cyan-500/20 border border-cyan-400 text-cyan-300 px-2.5 py-1 rounded-full">⚡ Score 1000</span>');
+            if (equippedPerks.shield) badges.push('<span class="bg-green-500/20 border border-green-400 text-green-300 px-2.5 py-1 rounded-full">🛡️ Phase Départ</span>');
+            if (equippedPerks.magnet) badges.push('<span class="bg-yellow-500/20 border border-yellow-400 text-yellow-300 px-2.5 py-1 rounded-full">🧲 Aimant</span>');
+
+            ['active-perks-start', 'active-perks-gameover'].forEach(id => {
+                const el = document.getElementById(id);
+                if (badges.length > 0) {
+                    el.innerHTML = badges.join('');
+                    el.classList.remove('hidden');
+                } else {
+                    el.classList.add('hidden');
+                }
+            });
+        }
+
+        function buyPerk(perkKey, cost) {
+            initAudio();
+            const feedback = document.getElementById('shop-feedback');
+            if (equippedPerks[perkKey]) return;
+            const actualCost = freeShopActive ? 0 : cost;
+            if (totalCoins < actualCost) {
+                feedback.innerText = `Pas assez de pièces ! Il te manque ${actualCost - totalCoins} 🪙`;
+                feedback.classList.remove('hidden');
+                setTimeout(() => feedback.classList.add('hidden'), 2200);
+                return;
+            }
+            totalCoins -= actualCost;
+            localStorage.setItem('cyberSlideCoins', totalCoins);
+            equippedPerks[perkKey] = true;
+            playSound('buy');
+            feedback.classList.add('hidden');
+            updateShopUI();
+        }
+
+        updateShopUI();
+
+        const nameInput = document.getElementById('player-name');
+        const countrySelect = document.getElementById('player-country');
+        if (localStorage.getItem('cyberSlideName')) {
+            nameInput.value = playerProfile.name;
+        }
+        const savedCountryVal = `${playerProfile.flag}|${playerProfile.country}`;
+        for (let opt of countrySelect.options) {
+            if (opt.value === savedCountryVal) {
+                countrySelect.value = savedCountryVal;
+                break;
+            }
+        }
+        document.getElementById('best-score').innerText = bestScore;
+
+        const BASE_SPEED = 24;
+        const MAX_BASE_SPEED = 499 / 12;
+        let currentSpeed = BASE_SPEED;
+        let speedBoostTimer = 0;
+
+        let playerPos = new THREE.Vector3(0, 0.6, 0);
+        let playerVelY = 0;
+        let playerVelX = 0;
+        const GRAVITY = -48;
+        const JUMP_BOOST_FORCE = 24;
+        const LATERAL_ACCEL = 190;
+        const MAX_LATERAL_SPEED = 21;
+        const LATERAL_FRICTION = 26;
+        let isGrounded = true;
+
+        const keys = { left: false, right: false };
+
+        window.addEventListener('keydown', (e) => {
+            // Raccourci secret Ctrl + Alt + J pour ouvrir Julio_DEV
+            if (e.ctrlKey && e.altKey && (e.code === 'KeyJ' || e.key.toLowerCase() === 'j')) {
+                e.preventDefault();
+                openDevModal();
+                return;
+            }
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'KeyQ') keys.left = true;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+
+            const modalsClosed =
+                document.getElementById('shop-modal').classList.contains('hidden') &&
+                document.getElementById('skins-modal').classList.contains('hidden') &&
+                document.getElementById('admin-modal').classList.contains('hidden') &&
+                document.getElementById('ban-screen').classList.contains('hidden');
+
+            if (modalsClosed && (e.code === 'Enter' || e.code === 'NumpadEnter')) {
+                if (gameState === 'START' || gameState === 'GAMEOVER') {
+                    e.preventDefault();
+                    resetGame();
+                }
+            }
+
+            if (modalsClosed && e.code === 'Space' && gameState === 'GAMEOVER') {
+                e.preventDefault();
+                resetGame();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'KeyQ') keys.left = false;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+        });
+
+        let touchStartX = null;
+        window.addEventListener('touchstart', (e) => {
+            if (gameState !== 'PLAYING') return;
+            const touchX = e.touches[0].clientX;
+            touchStartX = touchX;
+            if (touchX < window.innerWidth / 2) {
+                keys.left = true;
+                keys.right = false;
+            } else {
+                keys.right = true;
+                keys.left = false;
+            }
+        }, { passive: true });
+
+        window.addEventListener('touchmove', (e) => {
+            if (gameState !== 'PLAYING' || touchStartX === null) return;
+            const touchX = e.touches[0].clientX;
+            const diff = touchX - touchStartX;
+            if (diff < -15) {
+                keys.left = true;
+                keys.right = false;
+            } else if (diff > 15) {
+                keys.right = true;
+                keys.left = false;
+            }
+        }, { passive: true });
+
+        window.addEventListener('touchend', () => {
+            keys.left = false;
+            keys.right = false;
+            touchStartX = null;
+        });
+
+        const hud = document.getElementById('hud');
+        const touchControls = document.getElementById('touch-controls');
+        const startScreen = document.getElementById('start-screen');
+        const gameoverScreen = document.getElementById('gameover-screen');
+        const scoreDisplay = document.getElementById('score-display');
+        const speedDisplay = document.getElementById('speed-display');
+        const boostIndicator = document.getElementById('boost-indicator');
+        const boostText = document.getElementById('boost-text');
+        const screenFx = document.getElementById('screen-fx');
+
+        function triggerScreenFX(type) {
+            screenFx.className = 'pointer-events-none fixed inset-0 z-10';
+            void screenFx.offsetWidth;
+            if (type === 'speed') screenFx.classList.add('flash-speed');
+            if (type === 'jump') screenFx.classList.add('flash-jump');
+            if (type === 'glitch') screenFx.classList.add('flash-glitch');
+            if (type === 'rewind') screenFx.classList.add('flash-rewind');
+        }
+
+        function showBoostBanner(text, colorClass) {
+            boostText.innerText = text;
+            boostText.className = `text-xl md:text-3xl font-black tracking-wider animate-pulse ${colorClass}`;
+            boostIndicator.classList.remove('hidden');
+            clearTimeout(window.boostBannerTimeout);
+            window.boostBannerTimeout = setTimeout(() => {
+                boostIndicator.classList.add('hidden');
+            }, 1800);
+        }
+
+        function resetGame() {
+            if (checkIfBanned()) return;
+            initAudio();
+
+            const rawName = nameInput.value.trim();
+            playerProfile.name = rawName.length > 0 ? rawName : 'Pilote';
+            const [flag, country] = countrySelect.value.split('|');
+            playerProfile.flag = flag;
+            playerProfile.country = country;
+
+            localStorage.setItem('cyberSlideName', playerProfile.name);
+            localStorage.setItem('cyberSlideFlag', playerProfile.flag);
+            localStorage.setItem('cyberSlideCountry', playerProfile.country);
+            
+            trackSegments.forEach(s => scene.remove(s));
+            obstacles.forEach(o => scene.remove(o.mesh));
+            pads.forEach(p => scene.remove(p.mesh));
+            coins.forEach(c => scene.remove(c.mesh));
+            maluses.forEach(m => scene.remove(m.mesh));
+            particles.forEach(pt => scene.remove(pt));
+            shockwaves.forEach(sw => scene.remove(sw));
+            
+            trackSegments = [];
+            obstacles = [];
+            pads = [];
+            coins = [];
+            maluses = [];
+            particles = [];
+            shockwaves = [];
+
+            // Application des bonus achetés dans le Shop + Pouvoirs du Skin équipé !
+            score = equippedPerks.headstart ? 1000 : (equippedSkinId === 'galaxy' ? 500 : 0);
+            speedBoostTimer = equippedPerks.shield ? 6.0 : (equippedSkinId === 'galaxy' ? 12.0 : (equippedSkinId === 'gold' ? 3.5 : 0));
+            activeMagnet = equippedPerks.magnet || equippedSkinId === 'silver' || equippedSkinId === 'gold' || equippedSkinId === 'galaxy';
+
+            equippedPerks.headstart = false;
+            equippedPerks.shield = false;
+            equippedPerks.magnet = false;
+            updateShopUI();
+
+            runCoins = 0;
+            updateCoinDisplays();
+
+            currentSpeed = BASE_SPEED;
+            playerPos.set(0, 0.6, 0);
+            playerVelY = 0;
+            playerVelX = 0;
+            isGrounded = true;
+            playerGroup.visible = true;
+            playerGroup.position.copy(playerPos);
+            playerGroup.rotation.set(0, 0, 0);
+            phaseShield.visible = speedBoostTimer > 0;
+            speedLinesGroup.visible = speedBoostTimer > 0;
+            camera.fov = 70;
+            camera.updateProjectionMatrix();
+
+            for (let i = 0; i < NUM_SEGMENTS; i++) {
+                createTrackSegment(-i * SEGMENT_LENGTH, i < 3);
+            }
+
+            startScreen.classList.add('hidden');
+            gameoverScreen.classList.add('hidden');
+            document.getElementById('shop-modal').classList.add('hidden');
+            document.getElementById('skins-modal').classList.add('hidden');
+            hud.classList.remove('hidden');
+            touchControls.classList.remove('hidden');
+            boostIndicator.classList.add('hidden');
+
+            if (score > 0 || speedBoostTimer > 0 || activeMagnet) {
+                const activeSkinObj = SHIP_SKINS.find(s => s.id === equippedSkinId);
+                showBoostBanner(`POUVOIR ${activeSkinObj ? activeSkinObj.name.toUpperCase() : 'ACTIVÉ'} ! ⚡`, 'neon-text-gold');
+            }
+            
+            gameState = 'PLAYING';
+        }
+
+        function triggerGameOver() {
+            if (gameState === 'GAMEOVER') return;
+            gameState = 'GAMEOVER';
+            playSound('crash');
+            createExplosion(playerPos, 0x00f3ff, 40);
+            playerGroup.visible = false;
+            phaseShield.visible = false;
+            speedLinesGroup.visible = false;
+
+            totalCoins += runCoins;
+            localStorage.setItem('cyberSlideCoins', totalCoins);
+            updateCoinDisplays();
+
+            const finalScore = Math.floor(score);
+            if (finalScore > bestScore) {
+                bestScore = finalScore;
+                localStorage.setItem('cyberSlideBest', bestScore);
+            }
+            savePlayerScore(bestScore);
+
+            document.getElementById('pilot-banner').innerText = `${playerProfile.flag} ${playerProfile.name} (${playerProfile.country})`;
+            document.getElementById('final-score').innerText = finalScore;
+            document.getElementById('best-score').innerText = bestScore;
+            document.getElementById('run-coins-earned').innerText = runCoins;
+            renderLeaderboard();
+
+            hud.classList.add('hidden');
+            touchControls.classList.add('hidden');
+            setTimeout(() => {
+                gameoverScreen.classList.remove('hidden');
+            }, 600);
+        }
+
+        document.getElementById('start-btn').addEventListener('click', resetGame);
+        document.getElementById('restart-btn').addEventListener('click', resetGame);
+        document.getElementById('change-profile-btn').addEventListener('click', () => {
+            gameoverScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+        });
+
+        // Événements du Shop
+        document.getElementById('open-shop-start-btn').addEventListener('click', () => {
+            updateShopUI();
+            document.getElementById('shop-modal').classList.remove('hidden');
+        });
+        document.getElementById('open-shop-gameover-btn').addEventListener('click', () => {
+            updateShopUI();
+            document.getElementById('shop-modal').classList.remove('hidden');
+        });
+        document.getElementById('close-shop-btn').addEventListener('click', () => {
+            document.getElementById('shop-modal').classList.add('hidden');
+        });
+        document.getElementById('buy-headstart-btn').addEventListener('click', () => buyPerk('headstart', 150));
+        document.getElementById('buy-shield-btn').addEventListener('click', () => buyPerk('shield', 250));
+        document.getElementById('buy-magnet-btn').addEventListener('click', () => buyPerk('magnet', 300));
+
+        // Événements du Hangar à Skins (2ème Shop)
+        document.getElementById('open-skins-start-btn').addEventListener('click', () => {
+            renderSkinsShop();
+            document.getElementById('skins-modal').classList.remove('hidden');
+        });
+        document.getElementById('open-skins-gameover-btn').addEventListener('click', () => {
+            renderSkinsShop();
+            document.getElementById('skins-modal').classList.remove('hidden');
+        });
+        document.getElementById('close-skins-btn').addEventListener('click', () => {
+            document.getElementById('skins-modal').classList.add('hidden');
+        });
+
+        // Événements du Compte Julio_DEV (Ctrl + Alt + J)
+        const DEV_PASS = 'Juliocool013';
+        function openDevModal() {
+            document.getElementById('admin-modal').classList.remove('hidden');
+            if (isAdminLoggedIn) {
+                document.getElementById('admin-login-box').classList.add('hidden');
+                document.getElementById('admin-panel-box').classList.remove('hidden');
+                renderAdminRankManager();
+            } else {
+                document.getElementById('admin-login-box').classList.remove('hidden');
+                document.getElementById('admin-panel-box').classList.add('hidden');
+                const input = document.getElementById('admin-password-input');
+                input.value = '';
+                setTimeout(() => input.focus(), 50);
+            }
+        }
+
+        document.getElementById('cancel-admin-btn').addEventListener('click', () => {
+            document.getElementById('admin-modal').classList.add('hidden');
+        });
+
+        function checkDevPassword() {
+            const val = document.getElementById('admin-password-input').value.trim();
+            if (val === DEV_PASS) {
+                isAdminLoggedIn = true;
+                playSound('buy');
+
+                // Change automatiquement le pseudo en Julio_DEV partout
+                playerProfile.name = 'Julio_DEV';
+                localStorage.setItem('cyberSlideName', 'Julio_DEV');
+                nameInput.value = 'Julio_DEV';
+                savePlayerScore(bestScore);
+                renderLeaderboard();
+
+                document.getElementById('admin-login-error').classList.add('hidden');
+                document.getElementById('admin-login-box').classList.add('hidden');
+                document.getElementById('admin-panel-box').classList.remove('hidden');
+                document.getElementById('dev-badge').classList.remove('hidden');
+                renderAdminRankManager();
+            } else {
+                document.getElementById('admin-login-error').classList.remove('hidden');
+            }
+        }
+
+        document.getElementById('submit-admin-btn').addEventListener('click', checkDevPassword);
+        document.getElementById('admin-password-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') checkDevPassword();
+        });
+
+        // 1. Envoyer ou effacer un message global (affichage 3 secondes)
+        document.getElementById('admin-send-broadcast-btn').addEventListener('click', async () => {
+            const msg = document.getElementById('admin-broadcast-input').value.trim();
+            if (!msg) return;
+            const nowTs = Date.now();
+            showBroadcastBanner(msg, nowTs);
+            if (db && currentUser) {
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'admin_settings', 'broadcast'), {
+                        message: msg,
+                        updatedAt: nowTs
+                    });
+                } catch (e) {}
+            }
+            playSound('buy');
+            showAdminToast('📢 Message global affiché pendant 3 secondes !');
+        });
+
+        document.getElementById('admin-clear-broadcast-btn').addEventListener('click', async () => {
+            document.getElementById('admin-broadcast-input').value = '';
+            showBroadcastBanner('');
+            localStorage.removeItem('cyberSlideGlobalBroadcast');
+            if (db && currentUser) {
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'admin_settings', 'broadcast'), {
+                        message: '',
+                        updatedAt: Date.now()
+                    });
+                } catch (e) {}
+            }
+            showAdminToast('📢 Message global retiré.');
+        });
+
+        // 2. Give des pièces à un utilisateur
+        document.getElementById('admin-give-coins-btn').addEventListener('click', async () => {
+            const targetName = document.getElementById('admin-give-target').value.trim();
+            const amount = parseInt(document.getElementById('admin-give-amount').value, 10);
+            if (!targetName || isNaN(amount) || amount <= 0) {
+                showAdminToast('⚠️ Entre un pseudo et un montant valide !');
+                return;
+            }
+
+            // Si c'est pour soi-même
+            if (targetName.toLowerCase() === playerProfile.name.toLowerCase()) {
+                totalCoins += amount;
+                localStorage.setItem('cyberSlideCoins', totalCoins);
+                updateCoinDisplays();
+                playSound('buy');
+                showGiftNotification(`Tu t'es donné +${amount} pièces 🪙 !`);
+                showAdminToast(`💸 +${amount} pièces envoyées à ${targetName} !`);
+                return;
+            }
+
+            // Envoi en direct via Firestore pour les autres joueurs
+            if (db && currentUser) {
+                try {
+                    const giftId = `${targetName.toLowerCase()}_${Date.now()}`;
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'coin_gifts', giftId), {
+                        targetName,
+                        amount,
+                        createdAt: Date.now()
+                    });
+                    playSound('buy');
+                    showAdminToast(`💸 +${amount} pièces envoyées à ${targetName} !`);
+                } catch (e) {
+                    showAdminToast('❌ Erreur lors de l\'envoi des pièces.');
+                }
+            } else {
+                showAdminToast(`💸 Don enregistré pour ${targetName} (+${amount} 🪙) !`);
+            }
+        });
+
+        // 3. Activer/Désactiver les Shops Gratuits
+        document.getElementById('admin-freeshop-btn').addEventListener('click', (e) => {
+            freeShopActive = !freeShopActive;
+            const btn = e.target;
+            if (freeShopActive) {
+                btn.innerText = '🛒 SHOPS GRATUITS : ON';
+                btn.className = 'p-2.5 rounded-xl bg-yellow-500/30 border border-yellow-400 text-yellow-200 font-black text-xs cursor-pointer';
+                showAdminToast('🎁 Tous les articles des 2 Shops sont GRATUITS !');
+            } else {
+                btn.innerText = '🛒 SHOPS GRATUITS : OFF';
+                btn.className = 'p-2.5 rounded-xl bg-gray-800 border border-yellow-400/60 text-yellow-300 font-bold text-xs hover:bg-yellow-500/20 transition cursor-pointer';
+                showAdminToast('🛒 Prix normaux rétablis dans les Shops.');
+            }
+            updateShopUI();
+            renderSkinsShop();
+            playSound('coin');
+        });
+
+        // 4. Réinitialiser l'ordre automatique du classement
+        document.getElementById('admin-reset-ranks-btn').addEventListener('click', async () => {
+            const list = getActiveLeaderboardList();
+            list.forEach(item => { delete item.customRank; });
+            if (db && currentUser && leaderboardData.length > 0) {
+                try {
+                    await Promise.all(list.map(item =>
+                        setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', item.id), {
+                            customRank: null
+                        }, { merge: true })
+                    ));
+                } catch (e) {}
+            } else {
+                localStorage.setItem('cyberSlideLocalBoard', JSON.stringify(sortLeaderboardEntries(list)));
+                renderLeaderboard();
+                renderAdminRankManager();
+            }
+            showAdminToast('🏆 Classement remis en tri automatique par score !');
+        });
+
+        // 5. Bouton Ban IP Temporaire dans le Panel Admin
+        document.getElementById('admin-ban-btn').addEventListener('click', () => {
+            const target = document.getElementById('admin-ban-target').value.trim();
+            const duration = parseInt(document.getElementById('admin-ban-duration').value, 10) || 5;
+            const reason = document.getElementById('admin-ban-reason').value.trim();
+            if (!target) {
+                showAdminToast('⚠️ Entre un pseudo ou une adresse IP à bannir !');
+                return;
+            }
+            banPlayerIp(target, duration, reason);
+            document.getElementById('admin-ban-target').value = '';
+            document.getElementById('admin-ban-reason').value = '';
+        });
+
+        document.getElementById('admin-add-coins-btn').addEventListener('click', () => {
+            totalCoins += 1000;
+            localStorage.setItem('cyberSlideCoins', totalCoins);
+            updateCoinDisplays();
+            playSound('coin');
+            showAdminToast('🪙 +1000 pièces ajoutées !');
+        });
+
+        document.getElementById('admin-unlock-skins-btn').addEventListener('click', () => {
+            unlockedSkins = SHIP_SKINS.map(s => s.id);
+            localStorage.setItem('cyberSlideUnlockedSkins', JSON.stringify(unlockedSkins));
+            playSound('buy');
+            showAdminToast('🎨 Tous les vaisseaux débloqués !');
+        });
+
+        document.getElementById('admin-godmode-btn').addEventListener('click', (e) => {
+            godModeActive = !godModeActive;
+            const btn = e.target;
+            if (godModeActive) {
+                btn.innerText = '🛡️ MODE DIEU : ON';
+                btn.className = 'p-2.5 rounded-xl bg-green-500/30 border border-green-400 text-green-300 font-black text-xs cursor-pointer';
+                showAdminToast('🛡️ Mode Dieu ACTIVÉ !');
+            } else {
+                btn.innerText = '🛡️ MODE DIEU : OFF';
+                btn.className = 'p-2.5 rounded-xl bg-gray-800 border border-cyan-400/60 text-cyan-300 font-bold text-xs hover:bg-cyan-500/20 transition cursor-pointer';
+                showAdminToast('🛡️ Mode Dieu désactivé.');
+            }
+        });
+
+        document.getElementById('admin-set-score-btn').addEventListener('click', () => {
+            const customVal = parseInt(document.getElementById('admin-custom-score').value, 10);
+            if (!isNaN(customVal) && customVal >= 0) {
+                bestScore = customVal;
+                localStorage.setItem('cyberSlideBest', bestScore);
+                document.getElementById('best-score').innerText = bestScore;
+                savePlayerScore(bestScore);
+                playSound('buy');
+                showAdminToast(`🏆 Record défini à ${bestScore} !`);
+            }
+        });
+
+        document.getElementById('close-admin-panel-btn').addEventListener('click', () => {
+            document.getElementById('admin-modal').classList.add('hidden');
+        });
+
+        // ==========================================
+        // 7. BOUCLE D'ANIMATION PRINCIPALE
+        // ==========================================
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsedTime = clock.getElapsedTime();
+
+            // Animation des pièces mobiles des skins (anneaux, halo, noyau plasma, battement d'ailes du dragon)
+            for (let part of animatedSkinParts) {
+                if (part.rotX) part.mesh.rotation.x += dt * part.rotX;
+                if (part.rotY) part.mesh.rotation.y += dt * part.rotY;
+                if (part.rotZ) part.mesh.rotation.z += dt * part.rotZ;
+                if (part.flapSide) {
+                    part.mesh.rotation.z = part.flapSide * Math.sin(elapsedTime * part.flapSpeed) * 0.28;
+                }
+            }
+
+            jumpPadTex.offset.y -= dt * 2.4;
+            speedPadTex.offset.y -= dt * 3.8;
+
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const sw = shockwaves[i];
+                sw.scale.addScalar(dt * sw.userData.expandSpeed);
+                sw.userData.life -= dt * 2.2;
+                sw.material.opacity = Math.max(0, sw.userData.life);
+                if (sw.userData.life <= 0) {
+                    scene.remove(sw);
+                    shockwaves.splice(i, 1);
+                }
+            }
+
+            if (isRewinding) {
+                rewindTimer -= dt;
+                playerPos.z = THREE.MathUtils.lerp(playerPos.z, rewindTargetZ, dt * 8);
+                playerGroup.position.copy(playerPos);
+                
+                camera.position.x = playerPos.x + (Math.random() - 0.5) * 0.6;
+                camera.position.y = playerPos.y + 3.8 + (Math.random() - 0.5) * 0.6;
+                camera.position.z = playerPos.z + 9.5;
+                camera.lookAt(playerPos.x, playerPos.y, playerPos.z - 8);
+
+                if (rewindTimer <= 0) {
+                    isRewinding = false;
+                }
+                renderer.render(scene, camera);
+                return;
+            }
+
+            if (gameState === 'PLAYING') {
+                const baseTargetSpeed = Math.min(BASE_SPEED + (score * 0.015), MAX_BASE_SPEED);
+                const isTurbo = speedBoostTimer > 0;
+                
+                if (isTurbo) {
+                    speedBoostTimer -= dt;
+                    currentSpeed = baseTargetSpeed * 1.48;
+                    camera.fov = THREE.MathUtils.lerp(camera.fov, 90, dt * 6);
+                    leftFlame.scale.set(1.8, 2.8, 1.8);
+                    rightFlame.scale.set(1.8, 2.8, 1.8);
+                    flameMat.color.setHex(0x00ff66);
+                    shipLight.color.setHex(0x00ff66);
+                    
+                    phaseShield.visible = true;
+                    phaseShield.rotation.y += dt * 5;
+                    phaseShield.rotation.z += dt * 3;
+                    phaseShield.material.opacity = 0.25 + Math.sin(elapsedTime * 20) * 0.1;
+
+                    speedLinesGroup.visible = true;
+                    speedLinesGroup.position.set(playerPos.x, playerPos.y, playerPos.z);
+                    speedLinesGroup.children.forEach(line => {
+                        line.position.z += currentSpeed * 2.4 * dt;
+                        if (line.position.z > 8) line.position.z = -38 - Math.random() * 15;
+                    });
+                } else {
+                    const currentSkin = SHIP_SKINS.find(s => s.id === equippedSkinId) || SHIP_SKINS[0];
+                    currentSpeed = baseTargetSpeed;
+                    camera.fov = THREE.MathUtils.lerp(camera.fov, 70, dt * 5);
+                    leftFlame.scale.set(1, 1 + Math.sin(elapsedTime * 30) * 0.2, 1);
+                    rightFlame.scale.set(1, 1 + Math.cos(elapsedTime * 30) * 0.2, 1);
+                    flameMat.color.setHex(currentSkin.primaryNeon);
+                    shipLight.color.setHex(currentSkin.primaryNeon);
+                    phaseShield.visible = false;
+                    speedLinesGroup.visible = false;
+                }
+                camera.updateProjectionMatrix();
+
+                playerPos.z -= currentSpeed * dt;
+                const scoreMultiplier = equippedSkinId === 'galaxy' ? 1.5 : (equippedSkinId === 'gold' ? 1.25 : 1.0);
+                score += (currentSpeed * dt) * 0.5 * scoreMultiplier;
+
+                if (keys.left) {
+                    playerVelX -= LATERAL_ACCEL * dt;
+                } else if (keys.right) {
+                    playerVelX += LATERAL_ACCEL * dt;
+                } else {
+                    playerVelX *= Math.max(0, 1 - LATERAL_FRICTION * dt);
+                    if (Math.abs(playerVelX) < 0.2) playerVelX = 0;
+                }
+                playerVelX = THREE.MathUtils.clamp(playerVelX, -MAX_LATERAL_SPEED, MAX_LATERAL_SPEED);
+                playerPos.x += playerVelX * dt;
+
+                // Collision et rebond contre les murs latéraux
+                const maxWallX = (TRACK_WIDTH / 2) - 0.95;
+                if (playerPos.x < -maxWallX) {
+                    playerPos.x = -maxWallX;
+                    if (playerVelX < -3) createExplosion(new THREE.Vector3(-TRACK_WIDTH / 2, playerPos.y, playerPos.z), 0x00f3ff, 5);
+                    playerVelX = Math.abs(playerVelX) * 0.35;
+                } else if (playerPos.x > maxWallX) {
+                    playerPos.x = maxWallX;
+                    if (playerVelX > 3) createExplosion(new THREE.Vector3(TRACK_WIDTH / 2, playerPos.y, playerPos.z), 0x00f3ff, 5);
+                    playerVelX = -Math.abs(playerVelX) * 0.35;
+                }
+
+                const targetRoll = -(playerVelX / MAX_LATERAL_SPEED) * 0.65;
+                playerGroup.rotation.z = THREE.MathUtils.lerp(playerGroup.rotation.z, targetRoll, dt * 15);
+                playerGroup.rotation.y = THREE.MathUtils.lerp(playerGroup.rotation.y, targetRoll * 0.2, dt * 15);
+
+                playerVelY += GRAVITY * dt;
+                playerPos.y += playerVelY * dt;
+
+                if (playerPos.y <= 0.6 && playerVelY <= 0) {
+                    playerPos.y = 0.6;
+                    playerVelY = 0;
+                    isGrounded = true;
+                } else {
+                    isGrounded = false;
+                }
+
+                playerGroup.rotation.x = THREE.MathUtils.lerp(playerGroup.rotation.x, playerVelY * 0.025, dt * 10);
+
+                playerGroup.position.copy(playerPos);
+                shipLight.position.set(playerPos.x, playerPos.y + 1.5, playerPos.z - 1);
+                dirLight.position.set(playerPos.x + 15, 30, playerPos.z + 15);
+                dirLight.target.position.copy(playerPos);
+                dirLight.target.updateMatrixWorld();
+
+                const shakeX = isTurbo ? (Math.random() - 0.5) * 0.14 : 0;
+                const shakeY = isTurbo ? (Math.random() - 0.5) * 0.14 : 0;
+                camera.position.x = THREE.MathUtils.lerp(camera.position.x, playerPos.x * 0.65, dt * 12) + shakeX;
+                camera.position.y = THREE.MathUtils.lerp(camera.position.y, Math.max(3.8, playerPos.y + 3.2), dt * 8) + shakeY;
+                camera.position.z = playerPos.z + 7.5;
+                camera.lookAt(playerPos.x * 0.4, playerPos.y + 0.6, playerPos.z - 12);
+
+                sun.position.z = playerPos.z - 175;
+                starField.position.z = playerPos.z;
+
+                if (trackSegments.length > 0 && trackSegments[0].position.z > playerPos.z + SEGMENT_LENGTH) {
+                    const oldSeg = trackSegments.shift();
+                    scene.remove(oldSeg);
+                    const lastZ = trackSegments[trackSegments.length - 1].position.z;
+                    createTrackSegment(lastZ - SEGMENT_LENGTH, false);
+                }
+
+                for (let i = pads.length - 1; i >= 0; i--) {
+                    const p = pads[i];
+                    if (p.mesh.position.z > playerPos.z + 15) {
+                        scene.remove(p.mesh);
+                        pads.splice(i, 1);
+                        continue;
+                    }
+
+                    if (!p.used && playerPos.y < 1.8) {
+                        const dx = Math.abs(playerPos.x - p.mesh.position.x);
+                        const dz = Math.abs(playerPos.z - p.mesh.position.z);
+                        if (dx < 1.8 && dz < 2.2) {
+                            p.used = true;
+                            if (p.type === 'jump') {
+                                const jumpMultiplier = equippedSkinId === 'galaxy' ? 1.4 : (equippedSkinId === 'emerald' ? 1.3 : 1.0);
+                                playerVelY = JUMP_BOOST_FORCE * jumpMultiplier;
+                                isGrounded = false;
+                                playSound('jump');
+                                triggerScreenFX('jump');
+                                showBoostBanner(equippedSkinId === 'galaxy' ? 'GALAXY COSMIC JUMP ! 🌌' : (equippedSkinId === 'emerald' ? 'DRAGON MEGA JUMP ! 🐉' : 'MEGA JUMP ! 🚀'), 'text-yellow-400');
+                                createShockwave(playerPos, 0xffe600, false);
+                                createExplosion(playerPos, 0xffe600, 18);
+                            } else if (p.type === 'speed') {
+                                speedBoostTimer = equippedSkinId === 'galaxy' ? 6.0 : (equippedSkinId === 'spectre' ? 4.5 : 3.0);
+                                playSound('speed');
+                                triggerScreenFX('speed');
+                                showBoostBanner(equippedSkinId === 'galaxy' ? 'GALAXY HYPER-PHASE (6s) ! 🌌' : (equippedSkinId === 'spectre' ? 'SPECTRE TURBO PROLONGÉ ! 👻' : 'PHASE TURBO : MURS TRAVERSABLES ! ⚡'), 'neon-text-green');
+                                createShockwave(playerPos, 0x00ff66, true);
+                                createExplosion(playerPos, 0x00ff66, 22);
+                            }
+                        }
+                    }
+                }
+
+                // Animation et collecte des pièces Cyber
+                for (let i = coins.length - 1; i >= 0; i--) {
+                    const c = coins[i];
+                    if (c.mesh.position.z > playerPos.z + 15) {
+                        scene.remove(c.mesh);
+                        coins.splice(i, 1);
+                        continue;
+                    }
+
+                    c.mesh.rotation.y += dt * 4.5;
+                    c.mesh.position.y = 0.9 + Math.sin(elapsedTime * 5 + c.mesh.position.z) * 0.15;
+
+                    // Effet aimant si équipé
+                    if (activeMagnet) {
+                        const magnetRange = equippedSkinId === 'galaxy' ? 24 : 14;
+                        const dist = c.mesh.position.distanceTo(playerPos);
+                        if (dist < magnetRange) {
+                            c.mesh.position.lerp(playerPos, dt * 13);
+                        }
+                    }
+
+                    const dx = Math.abs(playerPos.x - c.mesh.position.x);
+                    const dy = Math.abs(playerPos.y - c.mesh.position.y);
+                    const dz = Math.abs(playerPos.z - c.mesh.position.z);
+
+                    if (dx < 1.5 && dy < 1.6 && dz < 1.8) {
+                        const coinValue = equippedSkinId === 'galaxy' ? 3 : ((equippedSkinId === 'silver' || equippedSkinId === 'gold') ? 2 : 1);
+                        runCoins += coinValue;
+                        score += 10 * coinValue;
+                        document.getElementById('hud-coins-display').innerText = runCoins;
+                        playSound('coin');
+                        createExplosion(c.mesh.position, 0xffd700, 8);
+                        scene.remove(c.mesh);
+                        coins.splice(i, 1);
+                    }
+                }
+
+                // Animation et collision des Malus Virus Glitch (score -> 25)
+                for (let i = maluses.length - 1; i >= 0; i--) {
+                    const m = maluses[i];
+                    if (m.mesh.position.z > playerPos.z + 15) {
+                        scene.remove(m.mesh);
+                        maluses.splice(i, 1);
+                        continue;
+                    }
+
+                    m.core.rotation.y += dt * 3.5;
+                    m.core.rotation.x += dt * 2.0;
+                    m.wire.rotation.y -= dt * 4.5;
+                    m.wire.rotation.z += dt * 3.0;
+                    m.mesh.position.y = 1.1 + Math.sin(elapsedTime * 6 + m.mesh.position.z) * 0.18;
+
+                    const dx = Math.abs(playerPos.x - m.mesh.position.x);
+                    const dy = Math.abs(playerPos.y - m.mesh.position.y);
+                    const dz = Math.abs(playerPos.z - m.mesh.position.z);
+
+                    if (dx < 1.45 && dy < 1.55 && dz < 1.65) {
+                        if (isTurbo || godModeActive) {
+                            playSound('smash');
+                            createExplosion(m.mesh.position, 0x00ff66, 20);
+                            score += 50;
+                        } else {
+                            score = 25;
+                            playSound('glitch');
+                            triggerScreenFX('rewind');
+                            showBoostBanner('👾 VIRUS GLITCH : RECUL EN ARRIÈRE !', 'text-red-400');
+                            createShockwave(m.mesh.position, 0xff0000, true);
+                            createExplosion(m.mesh.position, 0xff0000, 35);
+                            
+                            // Déclenche l'animation de retour en arrière de 25 unités
+                            isRewinding = true;
+                            rewindTimer = 0.65;
+                            rewindTargetZ = playerPos.z + 25;
+                        }
+                        scene.remove(m.mesh);
+                        maluses.splice(i, 1);
+                    }
+                }
+
+                for (let i = obstacles.length - 1; i >= 0; i--) {
+                    const obs = obstacles[i];
+                    if (obs.mesh.position.z > playerPos.z + 15) {
+                        scene.remove(obs.mesh);
+                        obstacles.splice(i, 1);
+                        continue;
+                    }
+
+                    const dx = Math.abs(playerPos.x - obs.mesh.position.x);
+                    const dz = Math.abs(playerPos.z - obs.mesh.position.z);
+                    const playerBottom = playerPos.y - 0.35;
+                    const obsTop = obs.height;
+
+                    if (dx < (obs.width / 2 + 0.65) && dz < (obs.depth / 2 + 0.9) && playerBottom < obsTop) {
+                        if (isTurbo || godModeActive) {
+                            playSound('smash');
+                            createExplosion(obs.mesh.position, 0xff1144, 25);
+                            createExplosion(obs.mesh.position, 0x00ff66, 15);
+                            scene.remove(obs.mesh);
+                            obstacles.splice(i, 1);
+                            score += 50;
+                        } else {
+                            triggerGameOver();
+                            break;
+                        }
+                    }
+                }
+
+                scoreDisplay.innerText = Math.floor(score);
+                speedDisplay.innerText = Math.floor(currentSpeed * 12);
+
+            } else if (gameState === 'START') {
+                camera.position.set(Math.sin(elapsedTime * 0.5) * 4, 4.5, 8);
+                camera.lookAt(0, 1, -15);
+                playerGroup.position.y = 0.8 + Math.sin(elapsedTime * 3) * 0.2;
+                playerGroup.rotation.z = Math.sin(elapsedTime * 1.5) * 0.15;
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.position.addScaledVector(pt.userData.vel, dt);
+                pt.userData.vel.y -= 25 * dt;
+                pt.userData.life -= dt * 1.6;
+                pt.scale.setScalar(Math.max(0.01, pt.userData.life));
+                if (pt.userData.life <= 0) {
+                    scene.remove(pt);
+                    particles.splice(i, 1);
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.onload = function () {
+            for (let i = 0; i < NUM_SEGMENTS; i++) {
+                createTrackSegment(-i * SEGMENT_LENGTH, i < 3);
+            }
+            animate();
+        };
+    </script>
+</body>
+</html>
