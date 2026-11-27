@@ -268,7 +268,10 @@
             <div class="bg-black/60 rounded-xl border border-cyan-500/40 p-3 mb-4 text-left">
                 <div class="text-xs font-bold text-cyan-300 tracking-widest mb-2 flex justify-between items-center">
                     <span>🏆 CLASSEMENT MONDIAL</span>
-                    <span class="text-[10px] text-green-400 animate-pulse">● EN LIGNE</span>
+                    <div class="flex items-center gap-2">
+                        <span id="online-status-badge" class="text-[10px] text-green-400 animate-pulse">● EN LIGNE</span>
+                        <button id="refresh-lb-btn" class="text-[10px] px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 hover:bg-cyan-500/40 cursor-pointer" title="Actualiser le classement">🔄</button>
+                    </div>
                 </div>
                 <div id="leaderboard-list" class="space-y-1.5 max-h-36 overflow-y-auto pr-1 text-xs md:text-sm">
                     <div class="text-gray-400 text-center py-2">Chargement des scores...</div>
@@ -490,15 +493,19 @@
         import { getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // ==========================================
-        // 1. INITIALISATION FIREBASE, CLASSEMENT & OUTILS ADMIN
+        // 1. INITIALISATION CLASSEMENT MONDIAL (GITHUB PAGES) & OUTILS ADMIN
         // ==========================================
         let db = null;
         let auth = null;
         let currentUser = null;
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'cyber-slide-default';
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'cyber-slide-world-v1';
         let leaderboardData = [];
         let lastBroadcastTimestamp = 0;
         let broadcastHideTimeout = null;
+
+        // Serveur Cloud public temps réel compatible GitHub Pages (aucune clé à configurer !)
+        const PUBLIC_SYNC_ROOM = 'cyberslide_global_lb_2026_julio';
+        const PUBLIC_SYNC_URL = `https://kvdb.io/A9xK2mP8qR5vN3wL7zT4/${PUBLIC_SYNC_ROOM}`;
 
         // Identification IP / Empreinte réseau unique du joueur pour le Ban IP
         let clientIpAddress = localStorage.getItem('cyberSlideCachedIp') || '';
@@ -583,46 +590,125 @@
                 banner.classList.remove('hidden');
                 broadcastHideTimeout = setTimeout(() => {
                     banner.classList.add('hidden');
-                }, 3000);
+                }, 4000);
             } else {
                 banner.classList.add('hidden');
             }
         }
 
-        function showGiftNotification(msg) {
+        function showGiftNotification(text) {
             const toast = document.getElementById('gift-toast');
-            document.getElementById('gift-toast-text').innerText = msg;
+            const textEl = document.getElementById('gift-toast-text');
+            if (!toast || !textEl) return;
+            textEl.innerText = text;
             toast.classList.remove('hidden');
-            setTimeout(() => toast.classList.add('hidden'), 3500);
+            setTimeout(() => toast.classList.add('hidden'), 4000);
         }
 
-        function sortLeaderboardEntries(list) {
-            return [...list].sort((a, b) => {
+        function sortLeaderboardEntries(entries) {
+            return [...entries].sort((a, b) => {
                 const rankA = typeof a.customRank === 'number' ? a.customRank : 999999;
                 const rankB = typeof b.customRank === 'number' ? b.customRank : 999999;
                 if (rankA !== rankB) return rankA - rankB;
-                return (b.score || 0) - (a.score || 0);
+                return (Number(b.score) || 0) - (Number(a.score) || 0);
             });
         }
 
-        // Configuration Cloud personnalisée pour déploiement externe (ex: Netlify)
-        const NETLIFY_CLOUD_CONFIG = null;
-
-        function getActiveCloudConfig() {
-            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-                return JSON.parse(__firebase_config);
-            }
-            if (NETLIFY_CLOUD_CONFIG && NETLIFY_CLOUD_CONFIG.apiKey) {
-                return NETLIFY_CLOUD_CONFIG;
-            }
-            return null;
+        // Identifiant unique par navigateur/appareil pour que chaque joueur ait sa propre ligne dans le classement
+        let devicePlayerId = localStorage.getItem('cyberSlideDevicePlayerId');
+        if (!devicePlayerId) {
+            devicePlayerId = 'player_' + Math.random().toString(36).substring(2, 10) + '_' + Date.now();
+            localStorage.setItem('cyberSlideDevicePlayerId', devicePlayerId);
         }
 
-        async function initFirebase() {
+        // Synchronisation HTTP universelle (GitHub Pages / Web) en plus de Firestore
+        async function fetchPublicWorldState() {
             try {
-                const activeConfig = getActiveCloudConfig();
-                if (activeConfig) {
-                    const app = initializeApp(activeConfig);
+                const res = await fetch(PUBLIC_SYNC_URL, { cache: 'no-store' });
+                if (!res.ok) return null;
+                const data = await res.json();
+                return data && typeof data === 'object' ? data : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        async function pushPublicWorldState(mutatorFn) {
+            try {
+                const current = (await fetchPublicWorldState()) || { players: {}, bans: [], gifts: [], broadcast: null };
+                if (!current.players) current.players = {};
+                if (!Array.isArray(current.bans)) current.bans = [];
+                if (!Array.isArray(current.gifts)) current.gifts = [];
+
+                mutatorFn(current);
+
+                await fetch(PUBLIC_SYNC_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(current)
+                });
+                applySyncedWorldData(current);
+            } catch (e) {
+                console.warn("Erreur synchro GitHub Pages:", e);
+            }
+        }
+
+        function applySyncedWorldData(worldData) {
+            if (!worldData) return;
+
+            // 1. Mise à jour du classement mondial avec tous les joueurs
+            if (worldData.players) {
+                const entries = Object.values(worldData.players);
+                if (entries.length > 0) {
+                    leaderboardData = sortLeaderboardEntries(entries);
+                    renderLeaderboard();
+                    renderAdminRankManager();
+                }
+            }
+
+            // 2. Mise à jour des bans IP actifs
+            if (Array.isArray(worldData.bans)) {
+                activeBansList = worldData.bans.filter(b => b.expiresAt > Date.now());
+                checkIfBanned();
+                renderActiveBansList();
+            }
+
+            // 3. Vérification des dons de pièces Admin
+            if (Array.isArray(worldData.gifts) && worldData.gifts.length > 0) {
+                const myNameLower = (playerProfile.name || '').trim().toLowerCase();
+                const claimedIds = JSON.parse(localStorage.getItem('cyberSlideClaimedGifts') || '[]');
+                let receivedTotal = 0;
+
+                worldData.gifts.forEach(g => {
+                    if (!claimedIds.includes(g.id) && (g.targetName || '').trim().toLowerCase() === myNameLower && g.amount > 0) {
+                        claimedIds.push(g.id);
+                        receivedTotal += Number(g.amount);
+                    }
+                });
+
+                if (receivedTotal > 0) {
+                    localStorage.setItem('cyberSlideClaimedGifts', JSON.stringify(claimedIds));
+                    totalCoins += receivedTotal;
+                    localStorage.setItem('cyberSlideCoins', totalCoins);
+                    updateCoinDisplays();
+                    playSound('buy');
+                    showGiftNotification(`Julio_DEV t'a offert +${receivedTotal} pièces 🪙 !`);
+                }
+            }
+
+            // 4. Vérification du message global Admin
+            if (worldData.broadcast && worldData.broadcast.updatedAt && worldData.broadcast.updatedAt !== lastBroadcastTimestamp) {
+                showBroadcastBanner(worldData.broadcast.message || '', worldData.broadcast.updatedAt);
+            }
+        }
+
+        async function initOnlineSync() {
+            const statusBadge = document.getElementById('online-status-badge');
+
+            // Priorité 1 : Firestore si présent dans l'environnement éditeur
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                try {
+                    const app = initializeApp(JSON.parse(__firebase_config));
                     auth = getAuth(app);
                     db = getFirestore(app);
 
@@ -634,6 +720,11 @@
                     currentUser = auth.currentUser;
 
                     if (currentUser) {
+                        if (statusBadge) {
+                            statusBadge.innerText = '● MONDIAL ACTIF';
+                            statusBadge.className = 'text-[10px] text-green-400 animate-pulse';
+                        }
+
                         const lbCol = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
                         onSnapshot(lbCol, (snapshot) => {
                             const entries = [];
@@ -643,8 +734,6 @@
                             leaderboardData = sortLeaderboardEntries(entries);
                             renderLeaderboard();
                             renderAdminRankManager();
-                        }, (err) => {
-                            console.warn("Erreur lecture classement:", err);
                         });
 
                         const broadcastDoc = doc(db, 'artifacts', appId, 'public', 'data', 'admin_settings', 'broadcast');
@@ -654,11 +743,7 @@
                                 if (data.updatedAt && data.updatedAt !== lastBroadcastTimestamp) {
                                     showBroadcastBanner(data.message || '', data.updatedAt);
                                 }
-                            } else {
-                                showBroadcastBanner('');
                             }
-                        }, (err) => {
-                            console.warn("Erreur lecture annonce globale:", err);
                         });
 
                         const giftsCol = collection(db, 'artifacts', appId, 'public', 'data', 'coin_gifts');
@@ -678,8 +763,6 @@
                                     } catch (e) {}
                                 }
                             });
-                        }, (err) => {
-                            console.warn("Erreur lecture dons de pièces:", err);
                         });
 
                         const bansCol = collection(db, 'artifacts', appId, 'public', 'data', 'ip_bans');
@@ -691,18 +774,43 @@
                             activeBansList = bans;
                             checkIfBanned();
                             renderActiveBansList();
-                        }, (err) => {
-                            console.warn("Erreur lecture bans:", err);
                         });
-
-                        // Enregistre immédiatement le profil du joueur en ligne dès son arrivée
-                        if (playerProfile.name) {
-                            savePlayerScore(bestScore);
-                        }
                     }
+                } catch (e) {
+                    console.warn("Bascule sur synchro GitHub Pages:", e);
                 }
-            } catch (e) {
-                console.warn("Mode hors-ligne pour le classement:", e);
+            }
+
+            // Priorité 2 : Synchro universelle GitHub Pages (fonctionne sur n'importe quel hébergeur statique !)
+            if (!db) {
+                const worldData = await fetchPublicWorldState();
+                if (worldData !== null) {
+                    if (statusBadge) {
+                        statusBadge.innerText = '● MONDIAL ACTIF';
+                        statusBadge.className = 'text-[10px] text-green-400 animate-pulse';
+                    }
+                    applySyncedWorldData(worldData);
+                } else if (statusBadge) {
+                    statusBadge.innerText = '● MONDIAL PRÊT';
+                    statusBadge.className = 'text-[10px] text-cyan-400';
+                }
+
+                // Rafraîchit le classement mondial toutes les 5 secondes pour voir les scores des autres joueurs en direct
+                setInterval(async () => {
+                    const latest = await fetchPublicWorldState();
+                    if (latest) {
+                        if (statusBadge) {
+                            statusBadge.innerText = '● MONDIAL ACTIF';
+                            statusBadge.className = 'text-[10px] text-green-400 animate-pulse';
+                        }
+                        applySyncedWorldData(latest);
+                    }
+                }, 5000);
+            }
+
+            // Enregistre le joueur dans le classement mondial dès son arrivée
+            if (playerProfile.name) {
+                savePlayerScore(bestScore);
             }
 
             const localBans = JSON.parse(localStorage.getItem('cyberSlideLocalBans') || '[]');
@@ -719,23 +827,25 @@
         async function savePlayerScore(newBest) {
             // Sauvegarde locale de secours
             let localBoard = JSON.parse(localStorage.getItem('cyberSlideLocalBoard') || '[]');
-            const existingIdx = localBoard.findIndex(item => item.name === playerProfile.name);
+            const existingIdx = localBoard.findIndex(item => item.id === devicePlayerId || item.name === playerProfile.name);
             if (existingIdx >= 0) {
-                if (newBest > localBoard[existingIdx].score) {
+                if (newBest >= localBoard[existingIdx].score) {
                     localBoard[existingIdx].score = newBest;
                     localBoard[existingIdx].flag = playerProfile.flag;
                 }
             } else {
-                localBoard.push({ id: 'local-' + playerProfile.name, name: playerProfile.name, flag: playerProfile.flag, score: newBest });
+                localBoard.push({ id: devicePlayerId, name: playerProfile.name, flag: playerProfile.flag, score: newBest });
             }
             localBoard = sortLeaderboardEntries(localBoard);
-            localStorage.setItem('cyberSlideLocalBoard', JSON.stringify(localBoard.slice(0, 15)));
+            localStorage.setItem('cyberSlideLocalBoard', JSON.stringify(localBoard.slice(0, 25)));
 
-            // Sauvegarde Cloud Firestore si disponible
+            // Sauvegarde Firestore si disponible
             if (db && currentUser) {
                 try {
-                    const userDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', currentUser.uid);
+                    const docId = currentUser.uid || devicePlayerId;
+                    const userDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', docId);
                     await setDoc(userDocRef, {
+                        id: docId,
                         name: playerProfile.name,
                         flag: playerProfile.flag,
                         country: playerProfile.country,
@@ -745,9 +855,27 @@
                         updatedAt: Date.now()
                     }, { merge: true });
                 } catch (e) {
-                    console.warn("Erreur sauvegarde score en ligne:", e);
+                    console.warn("Erreur sauvegarde Firestore:", e);
                 }
+            } else {
+                // Sauvegarde sur le serveur mondial GitHub Pages
+                await pushPublicWorldState((world) => {
+                    const existing = world.players[devicePlayerId];
+                    const finalBest = existing ? Math.max(Number(existing.score) || 0, Number(newBest) || 0) : Number(newBest) || 0;
+                    world.players[devicePlayerId] = {
+                        id: devicePlayerId,
+                        name: playerProfile.name,
+                        flag: playerProfile.flag,
+                        country: playerProfile.country,
+                        score: finalBest,
+                        customRank: existing ? existing.customRank : null,
+                        ip: clientIpAddress,
+                        fingerprint: clientFingerprint,
+                        updatedAt: Date.now()
+                    };
+                });
             }
+            renderLeaderboard();
         }
 
         function getActiveLeaderboardList() {
@@ -866,6 +994,10 @@
                         try {
                             await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'ip_bans', banId));
                         } catch (e) {}
+                    } else {
+                        await pushPublicWorldState((world) => {
+                            world.bans = (world.bans || []).filter(b => b.id !== banId);
+                        });
                     }
                     activeBansList = activeBansList.filter(b => b.id !== banId);
                     localStorage.setItem('cyberSlideLocalBans', JSON.stringify(activeBansList));
@@ -898,6 +1030,11 @@
                 try {
                     await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'ip_bans', banId), banData);
                 } catch (e) {}
+            } else {
+                await pushPublicWorldState((world) => {
+                    world.bans = (world.bans || []).filter(b => b.expiresAt > Date.now());
+                    world.bans.push(banData);
+                });
             }
             activeBansList.push(banData);
             localStorage.setItem('cyberSlideLocalBans', JSON.stringify(activeBansList));
@@ -932,6 +1069,13 @@
                     console.warn("Erreur mise à jour des rangs:", e);
                 }
             } else {
+                await pushPublicWorldState((world) => {
+                    list.forEach(item => {
+                        if (world.players[item.id]) {
+                            world.players[item.id].customRank = item.customRank;
+                        }
+                    });
+                });
                 localStorage.setItem('cyberSlideLocalBoard', JSON.stringify(list));
                 renderLeaderboard();
                 renderAdminRankManager();
@@ -939,8 +1083,6 @@
             playSound('coin');
             showAdminToast(`🏆 Rang de ${temp.name} modifié (#${targetIdx + 1}) !`);
         }
-
-        initFirebase();
 
         // ==========================================
         // 2. AUDIO SYNTHWAVE (TONE.JS)
@@ -1734,7 +1876,9 @@
             country: localStorage.getItem('cyberSlideCountry') || 'France'
         };
 
-        // Catalogue des Skins du vaisseau (avec raretés et pouvoirs uniques !)
+        // Démarre la synchro mondiale maintenant que le profil et les scores sont chargés
+        initOnlineSync();
+
         const SHIP_SKINS = [
             {
                 id: 'classic',
@@ -2229,6 +2373,15 @@
 
         document.getElementById('start-btn').addEventListener('click', resetGame);
         document.getElementById('restart-btn').addEventListener('click', resetGame);
+        document.getElementById('refresh-lb-btn').addEventListener('click', async () => {
+            if (!db) {
+                const latest = await fetchPublicWorldState();
+                if (latest) applySyncedWorldData(latest);
+            }
+            savePlayerScore(bestScore);
+            renderLeaderboard();
+            playSound('coin');
+        });
         document.getElementById('change-profile-btn').addEventListener('click', () => {
             gameoverScreen.classList.add('hidden');
             startScreen.classList.remove('hidden');
@@ -2325,9 +2478,13 @@
                         updatedAt: nowTs
                     });
                 } catch (e) {}
+            } else {
+                await pushPublicWorldState((world) => {
+                    world.broadcast = { message: msg, updatedAt: nowTs };
+                });
             }
             playSound('buy');
-            showAdminToast('📢 Message global affiché pendant 3 secondes !');
+            showAdminToast('📢 Message global affiché à tous les joueurs !');
         });
 
         document.getElementById('admin-clear-broadcast-btn').addEventListener('click', async () => {
@@ -2341,6 +2498,10 @@
                         updatedAt: Date.now()
                     });
                 } catch (e) {}
+            } else {
+                await pushPublicWorldState((world) => {
+                    world.broadcast = { message: '', updatedAt: Date.now() };
+                });
             }
             showAdminToast('📢 Message global retiré.');
         });
@@ -2365,10 +2526,10 @@
                 return;
             }
 
-            // Envoi en direct via Firestore pour les autres joueurs
+            // Envoi en direct pour les autres joueurs (Firestore ou GitHub Pages)
+            const giftId = `${targetName.toLowerCase()}_${Date.now()}`;
             if (db && currentUser) {
                 try {
-                    const giftId = `${targetName.toLowerCase()}_${Date.now()}`;
                     await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'coin_gifts', giftId), {
                         targetName,
                         amount,
@@ -2380,7 +2541,12 @@
                     showAdminToast('❌ Erreur lors de l\'envoi des pièces.');
                 }
             } else {
-                showAdminToast(`💸 Don enregistré pour ${targetName} (+${amount} 🪙) !`);
+                await pushPublicWorldState((world) => {
+                    world.gifts = (world.gifts || []).slice(-30);
+                    world.gifts.push({ id: giftId, targetName, amount, createdAt: Date.now() });
+                });
+                playSound('buy');
+                showAdminToast(`💸 +${amount} pièces envoyées en direct à ${targetName} !`);
             }
         });
 
@@ -2415,6 +2581,9 @@
                     ));
                 } catch (e) {}
             } else {
+                await pushPublicWorldState((world) => {
+                    Object.values(world.players || {}).forEach(p => { p.customRank = null; });
+                });
                 localStorage.setItem('cyberSlideLocalBoard', JSON.stringify(sortLeaderboardEntries(list)));
                 renderLeaderboard();
                 renderAdminRankManager();
